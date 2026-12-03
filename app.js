@@ -8632,7 +8632,18 @@
       // ==========================================
       // PENCARIAN CERDAS (BARCODE & NAMA)
       // ==========================================
-     async function cariBarangSO(e) {
+     function tutupKameraSO() {
+        document.getElementById('soCameraModal').style.display = 'none';
+        if (html5QrcodeScannerSO && isCameraOpen) {
+           try {
+             html5QrcodeScannerSO.stop().then(() => { isCameraOpen = false; }).catch(() => { isCameraOpen = false; });
+           } catch(e) {
+             isCameraOpen = false;
+           }
+        }
+      }
+
+      async function cariBarangSO(e) {
         if (e.key === 'Enter') {
           e.preventDefault();
           var bc = document.getElementById('soBarcode').value.trim();
@@ -8643,28 +8654,38 @@
           try {
             var cleanBc = bc.replace(/,/g, ' '); 
             
-            // Filter khusus unit Banin atau Banat sesuai pilihan dropdown
+            // Ambil dulu barang yang cocok barcode/namanya dari master_barang
             const { data, error } = await supaClient
               .from('master_barang')
               .select('*')
-              .eq('im', unitSO)
               .or(`barcode.eq.${cleanBc},nama.ilike.%${cleanBc}%`)
-              .limit(15); 
+              .limit(30); 
               
             hideLoading();
             
             if (error) throw error;
-            if (!data || data.length === 0) throw new Error('Barang tidak ditemukan di ' + unitSO + '!');
+            if (!data || data.length === 0) throw new Error('Barang tidak ditemukan di Master!');
+
+            // Filter Unit di JavaScript (kebal nama kolom: im / unit / toko / cabang & huruf besar/kecil)
+            var filtered = data.filter(b => {
+              var valUnit = String(b.im || b.unit || b.toko || b.unit_toko || b.cabang || '').toLowerCase();
+              return valUnit.includes(unitSO.toLowerCase());
+            });
+
+            if (filtered.length === 0) {
+              throw new Error('Barang tidak ada di Master ' + unitSO + '!');
+            }
             
-            if (data.length === 1 || data[0].barcode === bc) {
-               pilihBarangUntukSO(data[0]);
+            if (filtered.length === 1 || filtered[0].barcode === bc) {
+               pilihBarangUntukSO(filtered[0]);
             } else {
-               tampilkanModalPilihBarangSO(data);
+               tampilkanModalPilihBarangSO(filtered);
             }
             
           } catch(err) {
             hideLoading();
-            showToast('Barang tidak ada di Master ' + unitSO + '!', 'error');
+            console.error('Error Cari SO:', err);
+            showToast(err.message || ('Barang tidak ada di Master ' + unitSO + '!'), 'error');
             document.getElementById('soNamaBarang').innerText = '-';
             window.currentItemSO = null;
             document.getElementById('soBarcode').value = '';
