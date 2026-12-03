@@ -2981,6 +2981,14 @@
             
             <div class="space-y-4 text-left">
               <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">Pilih Unit Toko *</label>
+                <select id="soUnitToko" onchange="document.getElementById('soBarcode').value=''; document.getElementById('soNamaBarang').innerText='-'; window.currentItemSO=null;"
+                  class="w-full p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-slate-700 outline-none focus:bg-white focus:border-emerald-500 text-sm">
+                  <option value="Banin">Islam Mart Banin</option>
+                  <option value="Banat">Islam Mart Banat</option>
+                </select>
+              </div>
+              <div>
                 <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">1. Cari Barang (Enter)</label>
                 <div class="flex gap-2">
                   <input type="text" id="soBarcode" onkeypress="cariBarangSO(event)" placeholder="Ketik barcode / nama..." class="w-full p-4 bg-slate-50 border-2 border-emerald-100 rounded-xl font-bold text-slate-700 outline-none focus:bg-white focus:border-emerald-500 text-[15px]">

@@ -8632,40 +8632,39 @@
       // ==========================================
       // PENCARIAN CERDAS (BARCODE & NAMA)
       // ==========================================
-      async function cariBarangSO(e) {
+     async function cariBarangSO(e) {
         if (e.key === 'Enter') {
           e.preventDefault();
           var bc = document.getElementById('soBarcode').value.trim();
+          var unitSO = document.getElementById('soUnitToko') ? document.getElementById('soUnitToko').value : 'Banin';
           if (!bc) return;
           
-          showLoading('Mencari...');
+          showLoading('Mencari di Master ' + unitSO + '...');
           try {
-            // Kita bersihkan karakter koma jika user mengetik nama barang pakai koma
             var cleanBc = bc.replace(/,/g, ' '); 
             
-            // Mencari barcode yang persis SAMA, ATAU nama yang MIRIP
+            // Filter khusus unit Banin atau Banat sesuai pilihan dropdown
             const { data, error } = await supaClient
               .from('master_barang')
               .select('*')
+              .eq('im', unitSO)
               .or(`barcode.eq.${cleanBc},nama.ilike.%${cleanBc}%`)
               .limit(15); 
               
             hideLoading();
             
             if (error) throw error;
-            if (!data || data.length === 0) throw new Error('Barang tidak ditemukan!');
+            if (!data || data.length === 0) throw new Error('Barang tidak ditemukan di ' + unitSO + '!');
             
             if (data.length === 1 || data[0].barcode === bc) {
-               // Jika hanya ketemu 1 barang, atau barcodenya cocok 100%, langsung pilih
                pilihBarangUntukSO(data[0]);
             } else {
-               // Jika mengetik nama dan ketemu BANYAK barang, buka Pop-Up Pilihan
                tampilkanModalPilihBarangSO(data);
             }
             
           } catch(err) {
             hideLoading();
-            showToast('Barang tidak ada di Master!', 'error');
+            showToast('Barang tidak ada di Master ' + unitSO + '!', 'error');
             document.getElementById('soNamaBarang').innerText = '-';
             window.currentItemSO = null;
             document.getElementById('soBarcode').value = '';
@@ -8673,27 +8672,9 @@
         }
       }
 
-      function tampilkanModalPilihBarangSO(data) {
-        const list = document.getElementById('soPilihBarangList');
-        list.innerHTML = '';
-        data.forEach(b => {
-           const div = document.createElement('div');
-           div.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-emerald-50 active:scale-95 transition';
-           div.onclick = () => {
-              pilihBarangUntukSO(b);
-              document.getElementById('soPilihBarangModal').style.display = 'none';
-           };
-           div.innerHTML = `<div class="font-black text-sm text-slate-800">${b.nama}</div>
-                            <div class="text-[10px] text-slate-500 font-mono">${b.barcode || 'Belum ada barcode'}</div>`;
-           list.appendChild(div);
-        });
-        document.getElementById('soPilihBarangModal').style.display = 'flex';
-      }
-
       function pilihBarangUntukSO(barang) {
         window.currentItemSO = barang;
-        document.getElementById('soNamaBarang').innerText = barang.nama;
-        // Tampilkan namanya di kolom agar petugas yakin
+        document.getElementById('soNamaBarang').innerText = barang.nama + ' (' + (barang.im || '-') + ')';
         document.getElementById('soBarcode').value = barang.barcode || barang.nama; 
         document.getElementById('soFisik').value = '';
         document.getElementById('soFisik').focus();
