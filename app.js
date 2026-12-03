@@ -8693,9 +8693,28 @@
         }
       }
 
+      function tampilkanModalPilihBarangSO(data) {
+        const list = document.getElementById('soPilihBarangList');
+        list.innerHTML = '';
+        data.forEach(b => {
+           const div = document.createElement('div');
+           div.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-emerald-50 active:scale-95 transition';
+           div.onclick = () => {
+              pilihBarangUntukSO(b);
+              document.getElementById('soPilihBarangModal').style.display = 'none';
+           };
+           var unitLabel = b.im || b.unit || b.toko || '-';
+           div.innerHTML = `<div class="font-black text-sm text-slate-800">${b.nama}</div>
+                            <div class="text-[10px] text-slate-500 font-mono">${b.barcode || 'Belum ada barcode'} • <span class="font-bold text-emerald-600">${unitLabel}</span></div>`;
+           list.appendChild(div);
+        });
+        document.getElementById('soPilihBarangModal').style.display = 'flex';
+      }
+
       function pilihBarangUntukSO(barang) {
         window.currentItemSO = barang;
-        document.getElementById('soNamaBarang').innerText = barang.nama + ' (' + (barang.im || '-') + ')';
+        var unitLabel = barang.im || barang.unit || barang.toko || '-';
+        document.getElementById('soNamaBarang').innerText = barang.nama + ' (' + unitLabel + ')';
         document.getElementById('soBarcode').value = barang.barcode || barang.nama; 
         document.getElementById('soFisik').value = '';
         document.getElementById('soFisik').focus();
