@@ -400,8 +400,9 @@
 
         var btmKeu = document.getElementById('btnNavBtmKeuangan');
         if (btmKeu) {
-          var bolehKeu = roleLower.includes('keuangan') || roleLower.includes('admin') || roleLower.includes('kepala');
-          btmKeu.style.display = bolehKeu ? 'flex' : 'none';
+          var isKeuRole = roleLower.includes('keuangan');
+          var isSuperAdmin = unameStr === 'admin' || roleLower.includes('kepala administrasi');
+          btmKeu.style.display = (isKeuRole || isSuperAdmin) ? 'flex' : 'none';
         }
         
        // ATURAN KHUSUS BAZAR BANIN, BANAT & KANTIN DAYCARE (Tanpa Menu Arsip)
@@ -678,7 +679,10 @@
           showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error');
           tabId = 'dashboard';
         }
-        else if (tabId === 'keuangan-retail') initKeuanganTab();
+        else if (tabId === 'keuangan-retail' && !roleStr.includes('keuangan') && unameStr !== 'admin' && !roleStr.includes('kepala administrasi')) {
+          showToast('Menu Keuangan khusus untuk bagian Keuangan!', 'error');
+          tabId = 'dashboard';
+        }
       }
 
       function refreshTab() {
