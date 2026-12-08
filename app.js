@@ -394,7 +394,7 @@
 
         var btmBeli = document.getElementById('btnNavBtmPembelian');
         if (btmBeli) {
-          var bolehBeli = roleLower.includes('gudang') || roleLower.includes('admin') || roleLower.includes('kepala') || roleLower.includes('purchasing');
+          var bolehBeli = roleLower.includes('gudang');
           btmBeli.style.display = bolehBeli ? 'flex' : 'none';
         }
         
@@ -668,7 +668,10 @@
         else if (tabId === 'rab-history') loadRabHistory();
         else if (tabId === 'stock-opname') loadLaporanSO();
         else if (tabId === 'pos-kasir') initPosTab();
-        else if (tabId === 'pembelian-gudang') initPembelianTab();
+        else if (tabId === 'pembelian-gudang' && !isGudang) {
+          showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error');
+          tabId = 'dashboard';
+        }
       }
 
       function refreshTab() {
