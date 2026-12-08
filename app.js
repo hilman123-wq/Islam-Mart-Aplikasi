@@ -8933,43 +8933,63 @@
         showLoading('Menyiapkan Excel...');
         try {
           var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'ALL';
+          var filterSelisih = document.getElementById('soFilterSelisih') ? document.getElementById('soFilterSelisih').value : 'ALL';
+
           let query = supaClient.from('riwayat_so').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
           if (filterUnit && filterUnit !== 'ALL') {
              query = query.eq('unit_toko', filterUnit);
           }
+          if (filterSelisih === 'MINUS') {
+             query = query.lt('selisih', 0);
+          } else if (filterSelisih === 'PLUS') {
+             query = query.gt('selisih', 0);
+          } else if (filterSelisih === 'KLOP') {
+             query = query.eq('selisih', 0);
+          }
+
           const { data, error } = await query;
+          hideLoading();
           if (error) throw error;
-          if (data.length === 0) return showToast('Tidak ada data untuk di-export!', 'error');
+          if (!data || data.length === 0) return showToast('Tidak ada data untuk di-export!', 'error');
 
-          // Header Format CSV (Bisa dibuka di Excel)
-          let csvContent = "data:text/csv;charset=utf-8,";
-          csvContent += "No,Tanggal,Petugas,Nama Barang,Barcode,Stok Komputer,Stok Fisik,Selisih,Harga Modal,Total Kerugian\n";
+          // Susun data menjadi baris & kolom Excel asli
+          var rows = data.map((r, index) => ({
+            'No': index + 1,
+            'Tanggal': r.tanggal || '-',
+            'Unit': r.unit_toko || '-',
+            'Petugas': r.petugas || '-',
+            'Barcode': String(r.barcode || ''), // Disimpan sebagai teks agar tidak berubah jadi E+11
+            'Nama Barang': r.nama_barang || '-',
+            'Stok Komputer': Number(r.stok_komputer) || 0,
+            'Stok Fisik': Number(r.stok_fisik) || 0,
+            'Selisih': Number(r.selisih) || 0,
+            'Harga Modal': Number(r.harga_modal) || 0,
+            'Total Selisih (Rp)': Number(r.total_kerugian) || 0
+          }));
 
-          data.forEach((r, index) => {
-            // Tanda kutip agar spasi/koma di nama barang tidak merusak kolom Excel
-            let baris = [
-              index + 1,
-              r.tanggal,
-              `"${r.petugas}"`,
-              `"${r.nama_barang}"`,
-              `'${r.barcode}'`, // Tanda petik agar barcode panjang tidak jadi 8.99E+11 di Excel
-              r.stok_komputer,
-              r.stok_fisik,
-              r.selisih,
-              r.harga_modal,
-              r.total_kerugian
-            ];
-            csvContent += baris.join(",") + "\n";
-          });
+          // Buat file .xlsx menggunakan SheetJS
+          var ws = XLSX.utils.json_to_sheet(rows);
+          ws['!cols'] = [
+            { wch: 5 },  // No
+            { wch: 12 }, // Tanggal
+            { wch: 10 }, // Unit
+            { wch: 25 }, // Petugas
+            { wch: 18 }, // Barcode
+            { wch: 35 }, // Nama Barang
+            { wch: 14 }, // Stok Komputer
+            { wch: 12 }, // Stok Fisik
+            { wch: 10 }, // Selisih
+            { wch: 14 }, // Harga Modal
+            { wch: 18 }  // Total Selisih
+          ];
 
-          // Otomatis men-download file ke HP/Laptop
-          var link = document.createElement("a");
-          link.setAttribute("href", encodeURI(csvContent));
-          link.setAttribute("download", "Laporan_StockOpname_" + new Date().toISOString().split('T')[0] + ".csv");
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          
+          var wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Laporan SO");
+
+          var labelUnit = filterUnit === 'ALL' ? 'SemuaUnit' : filterUnit;
+          var fileName = `Laporan_SO_${labelUnit}_${new Date().toISOString().split('T')[0]}.xlsx`;
+          XLSX.writeFile(wb, fileName);
+
         } catch (err) {
           hideLoading();
           showToast('Gagal export: ' + err.message, 'error');
