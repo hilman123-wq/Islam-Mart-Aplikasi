@@ -1,0 +1,357 @@
+// =========================================================================
+// MODUL INPUT PEMBELIAN GUDANG (BARANG MASUK & KARTU STOK)
+// =========================================================================
+
+window.beliCart = [];
+
+function initPembelianTab() {
+  var tglEl = document.getElementById('beliTanggal');
+  if (tglEl && !tglEl.value) {
+    tglEl.value = new Date().toISOString().split('T')[0];
+  }
+  if (currentUser && currentUser.im && document.getElementById('beliUnitToko')) {
+    var u = currentUser.im;
+    if (u === 'Banin' || u === 'Banat') {
+      document.getElementById('beliUnitToko').value = u;
+    }
+  }
+  switchBeliSubTab('input');
+}
+
+function switchBeliSubTab(mode) {
+  var tabIn = document.getElementById('beliSubTabInput');
+  var tabRiw = document.getElementById('beliSubTabRiwayat');
+  var btnIn = document.getElementById('btnBeliSubInput');
+  var btnRiw = document.getElementById('btnBeliSubRiwayat');
+
+  if (mode === 'input') {
+    if (tabIn) tabIn.style.display = 'block';
+    if (tabRiw) tabRiw.style.display = 'none';
+    if (btnIn) btnIn.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-blue-600 text-white shadow-sm';
+    if (btnRiw) btnRiw.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50';
+  } else {
+    if (tabIn) tabIn.style.display = 'none';
+    if (tabRiw) tabRiw.style.display = 'block';
+    if (btnRiw) btnRiw.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-blue-600 text-white shadow-sm';
+    if (btnIn) btnIn.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50';
+    loadRiwayatPembelian();
+  }
+}
+
+function onBeliMetodeChange() {
+  var metode = document.getElementById('beliMetodeBayar').value;
+  var wrapJT = document.getElementById('beliWrapJatuhTempo');
+  if (wrapJT) wrapJT.style.display = (metode === 'Tempo') ? 'block' : 'none';
+}
+
+async function cariBarangBeli(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  var inp = document.getElementById('beliScanInput');
+  var keyword = inp.value.trim();
+  if (!keyword) return;
+
+  var unitToko = document.getElementById('beliUnitToko').value;
+  var cleanKey = keyword.replace(/,/g, ' ');
+
+  showLoading('Mencari di Master ' + unitToko + '...');
+  try {
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .or(`barcode.eq.${cleanKey},nama.ilike.%${cleanKey}%`)
+      .limit(25);
+
+    hideLoading();
+    if (error) throw error;
+
+    var filtered = (data || []).filter(b => {
+      var u = String(b.im || b.unit || b.toko || '').toLowerCase();
+      return u.includes(unitToko.toLowerCase());
+    });
+
+    if (filtered.length === 0) {
+      showToast('Barang tidak ditemukan di Master ' + unitToko + '!', 'error');
+      inp.select();
+      return;
+    }
+
+    var exact = filtered.find(b => String(b.barcode) === keyword);
+    if (exact || filtered.length === 1) {
+      tambahKeDaftarBeli(exact || filtered[0]);
+      inp.value = '';
+      inp.focus();
+    } else {
+      tampilkanModalPilihBeli(filtered);
+    }
+  } catch (err) {
+    hideLoading();
+    showToast('Error cari barang: ' + err.message, 'error');
+  }
+}
+
+function tampilkanModalPilihBeli(list) {
+  var wrap = document.getElementById('beliPilihBarangList');
+  wrap.innerHTML = '';
+  list.forEach(b => {
+    var hBeli = Number(b.harga_beli || b.hargaBeli || 0);
+    var div = document.createElement('div');
+    div.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-blue-50 flex justify-between items-center transition';
+    div.onclick = () => {
+      tambahKeDaftarBeli(b);
+      document.getElementById('beliPilihBarangModal').style.display = 'none';
+      document.getElementById('beliScanInput').value = '';
+      document.getElementById('beliScanInput').focus();
+    };
+    div.innerHTML = `
+      <div>
+        <div class="font-black text-xs text-slate-800">${b.nama}</div>
+        <div class="text-[10px] font-mono text-slate-500">${b.barcode || '-'} • Stok: ${b.qty ?? 0}</div>
+      </div>
+      <div class="font-mono font-bold text-xs text-blue-700">Modal: Rp ${hBeli.toLocaleString('id-ID')}</div>
+    `;
+    wrap.appendChild(div);
+  });
+  document.getElementById('beliPilihBarangModal').style.display = 'flex';
+}
+
+function tambahKeDaftarBeli(barang) {
+  var bc = String(barang.barcode || barang.nama);
+  var hBeli = Number(barang.harga_beli || barang.hargaBeli || 0);
+
+  var idx = window.beliCart.findIndex(x => x.barcode === bc);
+  if (idx >= 0) {
+    window.beliCart[idx].qty += 1;
+    window.beliCart[idx].subtotal = window.beliCart[idx].qty * window.beliCart[idx].harga_beli;
+  } else {
+    window.beliCart.unshift({
+      barcode: bc,
+      nama: barang.nama,
+      qty: 1,
+      harga_beli: hBeli,
+      expired_date: '',
+      subtotal: hBeli
+    });
+  }
+  renderDaftarBeli();
+}
+
+function updateItemBeli(idx, field, val) {
+  if (!window.beliCart[idx]) return;
+  if (field === 'qty') {
+    window.beliCart[idx].qty = Math.max(1, parseInt(val) || 1);
+  } else if (field === 'harga_beli') {
+    window.beliCart[idx].harga_beli = Math.max(0, Number(val) || 0);
+  } else if (field === 'expired_date') {
+    window.beliCart[idx].expired_date = val;
+  }
+  window.beliCart[idx].subtotal = window.beliCart[idx].qty * window.beliCart[idx].harga_beli;
+  renderDaftarBeli();
+}
+
+function hapusItemBeli(idx) {
+  window.beliCart.splice(idx, 1);
+  renderDaftarBeli();
+}
+
+function kosongkanDaftarBeli(silent) {
+  if (!silent && window.beliCart.length > 0 && !confirm('Kosongkan daftar barang masuk?')) return;
+  window.beliCart = [];
+  renderDaftarBeli();
+}
+
+function renderDaftarBeli() {
+  var tb = document.getElementById('beliCartTableBody');
+  var grandTotal = window.beliCart.reduce((acc, it) => acc + it.subtotal, 0);
+  document.getElementById('beliGrandTotalDisplay').innerText = 'Rp ' + grandTotal.toLocaleString('id-ID');
+
+  if (window.beliCart.length === 0) {
+    tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada barang. Scan atau cari barang di atas.</td></tr>';
+    return;
+  }
+
+  var html = '';
+  window.beliCart.forEach((it, idx) => {
+    html += `
+      <tr class="hover:bg-slate-50">
+        <td class="py-2.5 px-3">
+          <div class="font-black text-slate-800">${it.nama}</div>
+          <div class="text-[10px] font-mono text-slate-400">${it.barcode}</div>
+        </td>
+        <td class="py-2.5 px-2 text-center">
+          <input type="number" min="1" value="${it.qty}" onchange="updateItemBeli(${idx}, 'qty', this.value)"
+            class="w-20 p-1.5 bg-slate-50 border rounded-lg text-center font-black text-slate-800">
+        </td>
+        <td class="py-2.5 px-2 text-right">
+          <input type="number" min="0" value="${it.harga_beli}" onchange="updateItemBeli(${idx}, 'harga_beli', this.value)"
+            class="w-28 p-1.5 bg-slate-50 border rounded-lg text-right font-mono font-bold text-slate-800">
+        </td>
+        <td class="py-2.5 px-2 text-center">
+          <input type="date" value="${it.expired_date || ''}" onchange="updateItemBeli(${idx}, 'expired_date', this.value)"
+            class="w-32 p-1.5 bg-slate-50 border rounded-lg text-[11px] font-semibold text-slate-700">
+        </td>
+        <td class="py-2.5 px-3 text-right font-mono font-black text-blue-700">Rp ${it.subtotal.toLocaleString('id-ID')}</td>
+        <td class="py-2.5 px-2 text-center">
+          <button type="button" onclick="hapusItemBeli(${idx})" class="text-rose-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+        </td>
+      </tr>
+    `;
+  });
+  tb.innerHTML = html;
+}
+
+async function simpanFakturPembelian() {
+  if (window.beliCart.length === 0) return showToast('Daftar barang masih kosong!', 'error');
+
+  var unitToko = document.getElementById('beliUnitToko').value;
+  var noFaktur = document.getElementById('beliNoFaktur').value.trim();
+  var tanggal = document.getElementById('beliTanggal').value;
+  var supplier = document.getElementById('beliSupplier').value.trim();
+  var metode = document.getElementById('beliMetodeBayar').value;
+  var jatuhTempo = (metode === 'Tempo') ? (document.getElementById('beliJatuhTempo').value || null) : null;
+  var catatan = document.getElementById('beliCatatan').value.trim();
+
+  if (!noFaktur) return showToast('Nomor Faktur / Nota wajib diisi!', 'error');
+  if (!supplier) return showToast('Nama Supplier wajib diisi!', 'error');
+  if (metode === 'Tempo' && !jatuhTempo) return showToast('Tanggal Jatuh Tempo wajib diisi untuk pembayaran Tempo!', 'error');
+
+  var totalNominal = window.beliCart.reduce((acc, it) => acc + it.subtotal, 0);
+  if (!confirm(`Simpan Faktur ${noFaktur} (${window.beliCart.length} barang) senilai Rp ${totalNominal.toLocaleString('id-ID')}?\nStok di Master Barang ${unitToko} akan langsung bertambah.`)) return;
+
+  showLoading('Menyimpan faktur & menambah stok...');
+  try {
+    const { error } = await supaClient.rpc('proses_pembelian_gudang', {
+      p_no_faktur: noFaktur,
+      p_tanggal: tanggal,
+      p_unit_toko: unitToko,
+      p_supplier: supplier,
+      p_metode_bayar: metode,
+      p_jatuh_tempo: jatuhTempo,
+      p_total_nominal: totalNominal,
+      p_catatan: catatan,
+      p_petugas: currentUser ? currentUser.nama : 'Gudang',
+      p_items: window.beliCart
+    });
+
+    hideLoading();
+    if (error) throw error;
+
+    showToast('Faktur berhasil disimpan! Stok Master & Kartu Stok diperbarui.', 'success');
+    if (typeof recordSystemLog === 'function') {
+      recordSystemLog('PEMBELIAN GUDANG', `Input faktur ${noFaktur} (${supplier}) - ${unitToko} Rp ${totalNominal.toLocaleString('id-ID')}`);
+    }
+
+    // Reset Form
+    window.beliCart = [];
+    document.getElementById('beliNoFaktur').value = '';
+    document.getElementById('beliCatatan').value = '';
+    renderDaftarBeli();
+    window.isMasterLoaded = false; // Agar Master Barang ikut ter-refresh saat dibuka
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menyimpan faktur: ' + err.message, 'error');
+  }
+}
+
+async function loadRiwayatPembelian() {
+  var tb = document.getElementById('beliHistoryTableBody');
+  var fUnit = document.getElementById('beliFilterUnit').value;
+  var fStatus = document.getElementById('beliFilterStatus').value;
+
+  tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Memuat riwayat...</td></tr>';
+  try {
+    let query = supaClient
+      .from('pembelian_faktur')
+      .select('*, pembelian_items(*)')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (fUnit !== 'ALL') query = query.eq('unit_toko', fUnit);
+    if (fStatus !== 'ALL') query = query.eq('status_bayar', fStatus);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada riwayat pembelian.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = '';
+    data.forEach(f => {
+      var isLunas = f.status_bayar === 'Lunas';
+      var badgeStatus = isLunas
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Lunas</span>'
+        : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black">Tempo (${f.jatuh_tempo || '-'})</span>`;
+
+      var tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50';
+      tr.innerHTML = `
+        <td class="py-3 px-3">
+          <div class="font-mono font-black text-slate-800">${f.no_faktur}</div>
+          <div class="text-[10px] text-slate-400">${f.tanggal} • ${f.petugas || '-'}</div>
+        </td>
+        <td class="py-3 px-3 font-bold text-slate-700">${f.unit_toko}</td>
+        <td class="py-3 px-3 font-bold text-slate-800">${f.supplier}</td>
+        <td class="py-3 px-3 text-right font-mono font-black text-blue-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</td>
+        <td class="py-3 px-3 text-center">${badgeStatus}</td>
+        <td class="py-3 px-3 text-center">
+          <div class="flex items-center justify-center gap-1.5">
+            <button type="button" class="btn-detail px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold">Detail</button>
+            ${!isLunas ? `<button type="button" onclick="lunasiFakturPembelian('${f.id}', '${f.no_faktur}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold">Lunasi</button>` : ''}
+          </div>
+        </td>
+      `;
+      tr.querySelector('.btn-detail').onclick = () => tampilkanDetailFaktur(f);
+      tb.appendChild(tr);
+    });
+  } catch (err) {
+    tb.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-rose-500">Gagal: ${err.message}</td></tr>`;
+  }
+}
+
+function tampilkanDetailFaktur(f) {
+  document.getElementById('beliDetailTitle').innerText = `Faktur ${f.no_faktur} (${f.supplier})`;
+  var items = f.pembelian_items || [];
+  var rowsHtml = items.map((it, i) => `
+    <tr class="border-b">
+      <td class="py-2 px-2 text-center">${i + 1}</td>
+      <td class="py-2 px-2"><div class="font-bold">${it.nama_barang}</div><div class="text-[10px] font-mono text-slate-400">${it.barcode}</div></td>
+      <td class="py-2 px-2 text-center font-black">${it.qty}</td>
+      <td class="py-2 px-2 text-right font-mono">Rp ${Number(it.harga_beli).toLocaleString('id-ID')}</td>
+      <td class="py-2 px-2 text-center text-[10px]">${it.expired_date || '-'}</td>
+      <td class="py-2 px-2 text-right font-mono font-bold">Rp ${Number(it.subtotal).toLocaleString('id-ID')}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('beliDetailBody').innerHTML = `
+    <div class="bg-slate-50 p-3 rounded-xl border grid grid-cols-2 gap-2 text-[11px]">
+      <div>Unit: <b>${f.unit_toko}</b></div>
+      <div>Tanggal: <b>${f.tanggal}</b></div>
+      <div>Pembayaran: <b>${f.metode_bayar} (${f.status_bayar})</b></div>
+      <div>Total: <b class="text-blue-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</b></div>
+    </div>
+    <table class="w-full text-left border rounded-xl overflow-hidden">
+      <thead class="bg-slate-100 text-[10px] uppercase">
+        <tr><th class="p-2 text-center">No</th><th class="p-2">Barang</th><th class="p-2 text-center">Qty</th><th class="p-2 text-right">Harga Beli</th><th class="p-2 text-center">Expired</th><th class="p-2 text-right">Subtotal</th></tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+  document.getElementById('beliDetailModal').style.display = 'flex';
+}
+
+async function lunasiFakturPembelian(id, noFaktur) {
+  if (!confirm(`Tandai faktur ${noFaktur} sudah LUNAS?`)) return;
+  showLoading('Memperbarui status...');
+  try {
+    const { error } = await supaClient.from('pembelian_faktur').update({ status_bayar: 'Lunas' }).eq('id', id);
+    hideLoading();
+    if (error) throw error;
+    showToast(`Faktur ${noFaktur} ditandai Lunas!`, 'success');
+    loadRiwayatPembelian();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal: ' + err.message, 'error');
+  }
+}

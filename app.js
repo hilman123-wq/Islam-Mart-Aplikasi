@@ -391,6 +391,13 @@
           var bolehPOS = roleLower.includes('kasir') || roleLower.includes('admin') || roleLower.includes('kepala') || roleLower.includes('gudang') || roleLower.includes('daycare');
           btmPOS.style.display = bolehPOS ? 'flex' : 'none';
         }
+
+        var btmBeli = document.getElementById('btnNavBtmPembelian');
+        if (btmBeli) {
+          var bolehBeli = roleLower.includes('gudang') || roleLower.includes('admin') || roleLower.includes('kepala') || roleLower.includes('purchasing');
+          btmBeli.style.display = bolehBeli ? 'flex' : 'none';
+        }
+        
        // ATURAN KHUSUS BAZAR BANIN, BANAT & KANTIN DAYCARE (Tanpa Menu Arsip)
         var isKantin = roleStr.includes('kantin') || unameStr.includes('daycare');
         
@@ -661,6 +668,7 @@
         else if (tabId === 'rab-history') loadRabHistory();
         else if (tabId === 'stock-opname') loadLaporanSO();
         else if (tabId === 'pos-kasir') initPosTab();
+        else if (tabId === 'pembelian-gudang') initPembelianTab();
       }
 
       function refreshTab() {

@@ -3466,6 +3466,202 @@
 
         </section>
 
+        <!-- ========================================================================= -->
+        <!-- TAB: INPUT PEMBELIAN GUDANG (BARANG MASUK & FAKTUR SUPPLIER)              -->
+        <!-- ========================================================================= -->
+        <section id="tab-pembelian-gudang" style="display: none;" class="space-y-4">
+
+          <!-- SAKLAR SUB-TAB -->
+          <div class="max-w-xl mx-auto grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <button type="button" id="btnBeliSubInput" onclick="switchBeliSubTab('input')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-blue-600 text-white shadow-sm">
+              <i class="fa-solid fa-truck-ramp-box"></i>
+              <span>1. Input Faktur Masuk</span>
+            </button>
+            <button type="button" id="btnBeliSubRiwayat" onclick="switchBeliSubTab('riwayat')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50">
+              <i class="fa-solid fa-file-invoice"></i>
+              <span>2. Riwayat & Hutang</span>
+            </button>
+          </div>
+
+          <!-- SUB-TAB 1: FORM INPUT FAKTUR PEMBELIAN -->
+          <div id="beliSubTabInput" class="space-y-4">
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+              <div class="border-b pb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-truck-ramp-box text-blue-600"></i> Input Faktur Pembelian Gudang
+                  </h2>
+                  <p class="text-[11px] text-slate-500">Barang yang disimpan otomatis menambah stok & memperbarui harga beli (HPP) di Master Barang.</p>
+                </div>
+              </div>
+
+              <!-- HEADER FAKTUR -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Toko *</label>
+                  <select id="beliUnitToko" onchange="kosongkanDaftarBeli(true)"
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-black text-slate-800">
+                    <option value="Banin">Islam Mart Banin</option>
+                    <option value="Banat">Islam Mart Banat</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">No. Faktur / Nota *</label>
+                  <input type="text" id="beliNoFaktur" placeholder="Contoh: INV-SUP-001"
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-mono font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal Masuk *</label>
+                  <input type="date" id="beliTanggal"
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-800">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Nama Supplier *</label>
+                  <input type="text" id="beliSupplier" list="supplierMasterDatalist" placeholder="Ketik / pilih supplier..."
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Metode Pembayaran</label>
+                  <select id="beliMetodeBayar" onchange="onBeliMetodeChange()"
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-800">
+                    <option value="Tunai">Tunai (Lunas)</option>
+                    <option value="Tempo">Tempo (Hutang Supplier)</option>
+                  </select>
+                </div>
+                <div id="beliWrapJatuhTempo" style="display: none;">
+                  <label class="block font-bold text-rose-600 uppercase text-[10px] mb-1">Tanggal Jatuh Tempo *</label>
+                  <input type="date" id="beliJatuhTempo"
+                    class="w-full p-2.5 bg-rose-50 border border-rose-200 rounded-xl font-bold text-rose-800">
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Catatan (Opsional)</label>
+                  <input type="text" id="beliCatatan" placeholder="Keterangan pengiriman / kondisi barang..."
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-700">
+                </div>
+              </div>
+
+              <!-- CARI & SCAN BARANG MASUK -->
+              <div class="pt-2 border-t">
+                <label class="block font-bold text-slate-700 uppercase text-[10px] mb-1.5">Scan Barcode / Cari Barang Masuk (Enter)</label>
+                <div class="flex gap-2">
+                  <div class="relative flex-1">
+                    <i class="fa-solid fa-barcode absolute left-3.5 top-1/2 -translate-y-1/2 text-blue-600"></i>
+                    <input type="text" id="beliScanInput" onkeypress="cariBarangBeli(event)"
+                      placeholder="Scan barcode atau ketik nama barang lalu Enter..."
+                      class="w-full pl-10 pr-4 py-3 bg-blue-50/50 border-2 border-blue-200 rounded-2xl text-xs sm:text-sm font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-500 transition">
+                  </div>
+                </div>
+              </div>
+
+              <!-- TABEL DAFTAR BARANG MASUK -->
+              <div class="overflow-x-auto rounded-2xl border border-slate-200">
+                <table class="w-full text-left text-xs min-w-[680px]">
+                  <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                    <tr>
+                      <th class="py-3 px-3">Barang & Barcode</th>
+                      <th class="py-3 px-2 text-center w-24">Qty Masuk</th>
+                      <th class="py-3 px-2 text-right w-32">Harga Beli (Rp)</th>
+                      <th class="py-3 px-2 text-center w-36">Expired Date</th>
+                      <th class="py-3 px-3 text-right w-32">Subtotal</th>
+                      <th class="py-3 px-2 text-center w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="beliCartTableBody" class="divide-y divide-slate-100 text-slate-700">
+                    <tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada barang. Scan atau cari barang di atas.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- FOOTER TOTAL & SIMPAN -->
+              <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t">
+                <div>
+                  <span class="text-[11px] font-bold text-slate-500 uppercase">Total Nilai Faktur:</span>
+                  <h3 id="beliGrandTotalDisplay" class="text-2xl font-black font-mono text-blue-700">Rp 0</h3>
+                </div>
+                <div class="flex gap-2 w-full sm:w-auto">
+                  <button type="button" onclick="kosongkanDaftarBeli(false)"
+                    class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold">Reset</button>
+                  <button type="button" onclick="simpanFakturPembelian()"
+                    class="flex-1 sm:flex-none px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-floppy-disk"></i> SIMPAN & TAMBAH STOK
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 2: RIWAYAT PEMBELIAN & HUTANG SUPPLIER -->
+          <div id="beliSubTabRiwayat" style="display: none;" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+              <div>
+                <h2 class="text-sm sm:text-base font-black text-slate-800">Riwayat Faktur Pembelian</h2>
+                <p class="text-[11px] text-slate-500">Pantau barang masuk & status pelunasan faktur Tempo.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <select id="beliFilterUnit" onchange="loadRiwayatPembelian()"
+                  class="px-3 py-2 bg-slate-50 border rounded-xl text-xs font-bold text-slate-700">
+                  <option value="ALL">Semua Unit</option>
+                  <option value="Banin">Khusus Banin</option>
+                  <option value="Banat">Khusus Banat</option>
+                </select>
+                <select id="beliFilterStatus" onchange="loadRiwayatPembelian()"
+                  class="px-3 py-2 bg-slate-50 border rounded-xl text-xs font-bold text-slate-700">
+                  <option value="ALL">Semua Status</option>
+                  <option value="Belum Lunas">Belum Lunas (Hutang)</option>
+                  <option value="Lunas">Lunas</option>
+                </select>
+                <button type="button" onclick="loadRiwayatPembelian()"
+                  class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold">
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[650px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-3 px-3">Tanggal & Faktur</th>
+                    <th class="py-3 px-3">Unit</th>
+                    <th class="py-3 px-3">Supplier</th>
+                    <th class="py-3 px-3 text-right">Total (Rp)</th>
+                    <th class="py-3 px-3 text-center">Status Bayar</th>
+                    <th class="py-3 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="beliHistoryTableBody" class="divide-y divide-slate-100 text-slate-700">
+                  <tr><td colspan="6" class="py-8 text-center text-slate-400">Memuat riwayat...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- MODAL PILIH BARANG GANDA PEMBELIAN -->
+          <div id="beliPilihBarangModal" style="display: none;" class="fixed inset-0 bg-slate-900/80 z-[80] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[80vh]">
+              <div class="p-4 border-b flex justify-between items-center bg-blue-50 rounded-t-3xl">
+                <h3 class="font-black text-blue-900 text-sm">Pilih Barang Masuk:</h3>
+                <button onclick="document.getElementById('beliPilihBarangModal').style.display='none'" class="text-rose-500 font-bold text-xs">Batal</button>
+              </div>
+              <div id="beliPilihBarangList" class="p-4 overflow-y-auto custom-scrollbar space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- MODAL DETAIL FAKTUR -->
+          <div id="beliDetailModal" style="display: none;" class="fixed inset-0 bg-slate-900/80 z-[80] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
+              <div class="p-4 border-b flex justify-between items-center bg-slate-50">
+                <h3 id="beliDetailTitle" class="font-black text-slate-800 text-sm">Detail Faktur</h3>
+                <button onclick="document.getElementById('beliDetailModal').style.display='none'" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-xmark text-lg"></i></button>
+              </div>
+              <div id="beliDetailBody" class="p-4 overflow-y-auto custom-scrollbar flex-1 text-xs space-y-3"></div>
+            </div>
+          </div>
+
+        </section>
+
       </div>
     </main>
 
@@ -3618,6 +3814,13 @@
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
               <i class="fa-solid fa-cash-register text-[13px] sm:text-xl"></i>
               <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Kasir POS</span>
+            </button>
+
+            <!-- TOMBOL PEMBELIAN GUDANG -->
+            <button id="btnNavBtmPembelian" onclick="switchTab('pembelian-gudang')" style="display: none;"
+              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-blue-600 focus:text-blue-600 transition-colors">
+              <i class="fa-solid fa-truck-ramp-box text-[13px] sm:text-xl"></i>
+              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Pembelian</span>
             </button>
 
           <!-- TOMBOL UTAMA "ISI FORM" (DIKUNCI DI POJOK KANAN, BORDER KIRI HANYA DI HP) -->
@@ -4839,7 +5042,8 @@
     </div>
 
       <script src="app.js"></script>
-      <script src="pos.js"></script>
+    <script src="pos.js"></script>
+    <script src="pembelian.js"></script>
       
 
      
