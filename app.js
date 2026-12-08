@@ -385,6 +385,12 @@
         if (btmSystemLogs) btmSystemLogs.style.display = 'none';
         if (btmStockOpname) btmStockOpname.style.display = 'flex';
 
+        var btmPOS = document.getElementById('btnNavBtmPOS');
+        if (btmPOS) {
+          var roleLower = String(currentUser.role || '').toLowerCase();
+          var bolehPOS = roleLower.includes('kasir') || roleLower.includes('admin') || roleLower.includes('kepala') || roleLower.includes('gudang') || roleLower.includes('daycare');
+          btmPOS.style.display = bolehPOS ? 'flex' : 'none';
+        }
        // ATURAN KHUSUS BAZAR BANIN, BANAT & KANTIN DAYCARE (Tanpa Menu Arsip)
         var isKantin = roleStr.includes('kantin') || unameStr.includes('daycare');
         
@@ -613,7 +619,7 @@
         if (activeBtn) { activeBtn.classList.remove('text-slate-300'); activeBtn.classList.add('text-emerald-400', 'bg-emerald-950/40', 'border', 'border-emerald-800/50'); }
 
         // Mendaftarkan seluruh Tab yang ada di aplikasi agar ditutup otomatis saat pindah menu
-        ['produksi-permak','stok-permak', 'dashboard', 'order-create', 'order-history', 'master-barang', 'clhk-form', 'clhg-form', 'clhka-form', 'clhp-form', 'clhdp-form','data-history', 'weekly-report', 'monthly-raport', 'laporan-bulanan', 'user-management', 'wa-reminder', 'master-aset', 'clhs-form', 'santri-management', 'bazar-management', 'system-logs', 'rab-create', 'rab-history', 'stock-opname'].forEach(t => {
+        ['produksi-permak','stok-permak', 'dashboard', 'order-create', 'order-history', 'master-barang', 'clhk-form', 'clhg-form', 'clhka-form', 'clhp-form', 'clhdp-form','data-history', 'weekly-report', 'monthly-raport', 'laporan-bulanan', 'user-management', 'wa-reminder', 'master-aset', 'clhs-form', 'santri-management', 'bazar-management', 'system-logs', 'rab-create', 'rab-history', 'stock-opname','pos-kasir'].forEach(t => {
           if (document.getElementById('tab-' + t)) document.getElementById('tab-' + t).style.display = 'none';
         });
         if (document.getElementById('tab-' + tabId)) document.getElementById('tab-' + tabId).style.display = 'block';
@@ -654,6 +660,7 @@
         else if (tabId === 'system-logs') loadSystemLogs();
         else if (tabId === 'rab-history') loadRabHistory();
         else if (tabId === 'stock-opname') loadLaporanSO();
+        else if (tabId === 'pos-kasir') initPosTab();
       }
 
       function refreshTab() {
@@ -9229,33 +9236,5 @@
         } catch (err) {
           hideLoading();
           showToast('Gagal mengubah: ' + err.message, 'error');
-        }
-      }
-
-        async function terapkanHasilSO() {
-        if(!confirm('PERHATIAN! Semua stok di komputer akan diubah mengikuti stok fisik secara permanen. Yakin?')) return;
-        
-        showLoading('Mensinkronkan ke Master Barang...');
-        try {
-          const { data: pendingSO, error: errGet } = await supaClient.from('riwayat_so').select('*').eq('status', 'Pending');
-          if(errGet) throw errGet;
-          if(pendingSO.length === 0) {
-             hideLoading(); return showToast('Tidak ada data yang perlu diterapkan.', 'error');
-          }
-          
-          // Proses update ke tabel master_barang satu per satu
-          for(let i=0; i<pendingSO.length; i++) {
-             let so = pendingSO[i];
-             await supaClient.from('master_barang').update({stok: so.stok_fisik}).eq('barcode', so.barcode);
-             await supaClient.from('riwayat_so').update({status: 'Diterapkan'}).eq('id', so.id);
-          }
-          
-          hideLoading();
-          showToast('Stock Opname BERHASIL diterapkan!', 'success');
-          if (typeof recordSystemLog === 'function') recordSystemLog('TERAPKAN SO', 'Mensinkronkan ' + pendingSO.length + ' item Stock Opname');
-          loadLaporanSO();
-        } catch(err) {
-          hideLoading();
-          showToast('Gagal: ' + err.message, 'error');
         }
       }
