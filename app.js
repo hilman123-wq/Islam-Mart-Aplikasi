@@ -397,6 +397,12 @@
           var bolehBeli = roleLower.includes('gudang');
           btmBeli.style.display = bolehBeli ? 'flex' : 'none';
         }
+
+        var btmKeu = document.getElementById('btnNavBtmKeuangan');
+        if (btmKeu) {
+          var bolehKeu = roleLower.includes('keuangan') || roleLower.includes('admin') || roleLower.includes('kepala');
+          btmKeu.style.display = bolehKeu ? 'flex' : 'none';
+        }
         
        // ATURAN KHUSUS BAZAR BANIN, BANAT & KANTIN DAYCARE (Tanpa Menu Arsip)
         var isKantin = roleStr.includes('kantin') || unameStr.includes('daycare');
@@ -672,6 +678,7 @@
           showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error');
           tabId = 'dashboard';
         }
+        else if (tabId === 'keuangan-retail') initKeuanganTab();
       }
 
       function refreshTab() {
