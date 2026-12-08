@@ -8601,32 +8601,38 @@
       let html5QrcodeScannerSO = null;
       let isCameraOpen = false;
 
+      function playBeepSO() {
+        try {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          var ctx = new AudioCtx();
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 1800; // Nada beep scanner kasir
+          gain.gain.value = 0.25;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          setTimeout(() => { osc.stop(); ctx.close(); }, 110);
+        } catch(e) {}
+      }
+
       function bukaKameraSO() {
         document.getElementById('soCameraModal').style.display = 'flex';
         if (!html5QrcodeScannerSO) {
            html5QrcodeScannerSO = new Html5Qrcode("so-reader");
         }
         
-        // Setting kamera belakang dan ukuran area scan
         const config = { fps: 10, qrbox: { width: 250, height: 150 } };
         html5QrcodeScannerSO.start({ facingMode: "environment" }, config, (decodedText) => {
-           // Jika sukses menemukan barcode
+           playBeepSO(); // Bunyi beep saat barcode tertangkap
            tutupKameraSO();
            document.getElementById('soBarcode').value = decodedText;
-           
-           // Langsung otomatis cari seolah menekan Enter
            cariBarangSO({ key: 'Enter', preventDefault: () => {} });
         }).catch(err => {
            console.warn("Menunggu kamera fokus...", err);
         });
         isCameraOpen = true;
-      }
-
-      function tutupKameraSO() {
-        document.getElementById('soCameraModal').style.display = 'none';
-        if (html5QrcodeScannerSO && isCameraOpen) {
-           html5QrcodeScannerSO.stop().then(() => { isCameraOpen = false; }).catch(e => console.log(e));
-        }
       }
 
       // ==========================================
@@ -8845,17 +8851,21 @@
 
       async function loadLaporanSO() {
         var isMgr = isSoManager();
+        var filterStatus = document.getElementById('soFilterStatus') ? document.getElementById('soFilterStatus').value : 'Pending';
+        var isPending = (filterStatus === 'Pending');
 
-        // Atur visibilitas tombol & kolom khusus Manager (Blind Count untuk Staf Biasa)
         var elSum = document.getElementById('soSummaryCards');
         var elSel = document.getElementById('soFilterSelisih');
         var elExc = document.getElementById('btnSoExcel');
         var elTer = document.getElementById('btnSoTerapkan');
+        var elBel = document.getElementById('btnSoBelum');
 
         if (elSum) elSum.style.display = isMgr ? 'grid' : 'none';
         if (elSel) elSel.style.display = isMgr ? 'block' : 'none';
         if (elExc) elExc.style.display = isMgr ? 'flex' : 'none';
-        if (elTer) elTer.style.display = isMgr ? 'flex' : 'none';
+        if (elBel) elBel.style.display = (isMgr && isPending) ? 'flex' : 'none';
+        // Tombol TERAPKAN otomatis disembunyikan saat membuka Arsip (Diterapkan)
+        if (elTer) elTer.style.display = (isMgr && isPending) ? 'flex' : 'none';
 
         document.querySelectorAll('.so-mgr-col').forEach(el => {
           el.style.display = isMgr ? '' : 'none';
@@ -8870,7 +8880,7 @@
         if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-10 text-center font-bold text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block"></i>Memuat...</td></tr>';
 
         try {
-          let query = supaClient.from('riwayat_so').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
+          let query = supaClient.from('riwayat_so').select('*').eq('status', filterStatus).order('created_at', { ascending: false });
 
           if (filterUnit && filterUnit !== 'ALL') {
             query = query.eq('unit_toko', filterUnit);
@@ -8889,7 +8899,6 @@
           const { data, error } = await query;
           if (error) throw error;
 
-          // Hitung Ringkasan Total (Summary)
           var totalKurang = 0;
           var totalLebih = 0;
           if (data && data.length > 0) {
@@ -8904,7 +8913,7 @@
           if (document.getElementById('soSumTotalLebih')) document.getElementById('soSumTotalLebih').innerText = '+Rp ' + totalLebih.toLocaleString('id-ID');
 
           if (!data || data.length === 0) {
-            if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada data SO / Tidak ditemukan.</td></tr>';
+            if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada data SO (' + filterStatus + ').</td></tr>';
             return;
           }
 
@@ -8914,6 +8923,18 @@
             if (r.selisih < 0) colorSelisih = 'text-rose-600';
             else if (r.selisih > 0) colorSelisih = 'text-emerald-600';
 
+            var aksiHtml = '';
+            if (isMgr) {
+              if (isPending) {
+                aksiHtml = '<td class="py-3 px-3 text-center"><div class="flex items-center justify-center gap-1.5">' +
+                  '<button onclick="editSO(\'' + r.id + '\', \'' + r.stok_komputer + '\', \'' + r.harga_modal + '\', \'' + r.stok_fisik + '\')" class="w-7 h-7 rounded bg-amber-100 text-amber-600 hover:bg-amber-200 flex items-center justify-center transition" title="Edit Fisik"><i class="fa-solid fa-pen text-[10px]"></i></button>' +
+                  '<button onclick="hapusSO(\'' + r.id + '\')" class="w-7 h-7 rounded bg-rose-100 text-rose-600 hover:bg-rose-200 flex items-center justify-center transition" title="Hapus Data"><i class="fa-solid fa-trash text-[10px]"></i></button>' +
+                  '</div></td>';
+              } else {
+                aksiHtml = '<td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Arsip</span></td>';
+              }
+            }
+
             html += '<tr class="hover:bg-slate-50 border-b border-slate-100 transition">' +
               '<td class="py-3 px-3 text-center font-bold text-slate-400">' + (i + 1) + '</td>' +
               '<td class="py-3 px-3"><span class="font-bold text-slate-700">' + r.petugas + '</span><br><span class="text-[9px] text-slate-400">' + r.tanggal + ' • ' + (r.unit_toko || '-') + '</span></td>' +
@@ -8922,16 +8943,194 @@
               '<td class="py-3 px-3 text-center font-black text-blue-600 bg-blue-50/50">' + r.stok_fisik + '</td>' +
               (isMgr ? '<td class="py-3 px-3 text-center font-black ' + colorSelisih + '">' + (r.selisih > 0 ? '+' : '') + r.selisih + '</td>' : '') +
               (isMgr ? '<td class="py-3 px-3 text-right font-black ' + colorSelisih + '">Rp ' + Number(r.total_kerugian).toLocaleString('id-ID') + '</td>' : '') +
-              (isMgr ? '<td class="py-3 px-3 text-center"><div class="flex items-center justify-center gap-1.5">' +
-                '<button onclick="editSO(\'' + r.id + '\', \'' + r.stok_komputer + '\', \'' + r.harga_modal + '\', \'' + r.stok_fisik + '\')" class="w-7 h-7 rounded bg-amber-100 text-amber-600 hover:bg-amber-200 flex items-center justify-center transition" title="Edit Fisik"><i class="fa-solid fa-pen text-[10px]"></i></button>' +
-                '<button onclick="hapusSO(\'' + r.id + '\')" class="w-7 h-7 rounded bg-rose-100 text-rose-600 hover:bg-rose-200 flex items-center justify-center transition" title="Hapus Data"><i class="fa-solid fa-trash text-[10px]"></i></button>' +
-                '</div></td>' : '') +
+              aksiHtml +
             '</tr>';
           });
           if (tb) tb.innerHTML = html;
         } catch (err) {
           if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-red-500">Gagal: ' + err.message + '</td></tr>';
         }
+      }
+
+      async function exportExcelSO() {
+        showLoading('Menyiapkan Excel...');
+        try {
+          var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'ALL';
+          var filterSelisih = document.getElementById('soFilterSelisih') ? document.getElementById('soFilterSelisih').value : 'ALL';
+          var filterStatus = document.getElementById('soFilterStatus') ? document.getElementById('soFilterStatus').value : 'Pending';
+
+          let query = supaClient.from('riwayat_so').select('*').eq('status', filterStatus).order('created_at', { ascending: false });
+          if (filterUnit && filterUnit !== 'ALL') query = query.eq('unit_toko', filterUnit);
+          if (filterSelisih === 'MINUS') query = query.lt('selisih', 0);
+          else if (filterSelisih === 'PLUS') query = query.gt('selisih', 0);
+          else if (filterSelisih === 'KLOP') query = query.eq('selisih', 0);
+
+          const { data, error } = await query;
+          hideLoading();
+          if (error) throw error;
+          if (!data || data.length === 0) return showToast('Tidak ada data untuk di-export!', 'error');
+
+          var rows = data.map((r, index) => ({
+            'No': index + 1,
+            'Tanggal': r.tanggal || '-',
+            'Status': r.status || '-',
+            'Unit': r.unit_toko || '-',
+            'Petugas': r.petugas || '-',
+            'Barcode': String(r.barcode || ''),
+            'Nama Barang': r.nama_barang || '-',
+            'Stok Komputer': Number(r.stok_komputer) || 0,
+            'Stok Fisik': Number(r.stok_fisik) || 0,
+            'Selisih': Number(r.selisih) || 0,
+            'Harga Modal': Number(r.harga_modal) || 0,
+            'Total Selisih (Rp)': Number(r.total_kerugian) || 0
+          }));
+
+          var ws = XLSX.utils.json_to_sheet(rows);
+          ws['!cols'] = [
+            { wch: 5 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 25 },
+            { wch: 18 }, { wch: 35 }, { wch: 14 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 18 }
+          ];
+
+          var wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Laporan SO");
+
+          var labelUnit = filterUnit === 'ALL' ? 'SemuaUnit' : filterUnit;
+          var fileName = `Laporan_SO_${filterStatus}_${labelUnit}_${new Date().toISOString().split('T')[0]}.xlsx`;
+          XLSX.writeFile(wb, fileName);
+        } catch (err) {
+          hideLoading();
+          showToast('Gagal export: ' + err.message, 'error');
+        }
+      }
+
+      // ==========================================
+      // CEK DAFTAR BARANG YANG BELUM DI-SO
+      // ==========================================
+      window.soBelumListCache = [];
+
+      async function bukaModalBelumSO() {
+        var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'Banin';
+        if (filterUnit === 'ALL') {
+          return showToast('Pilih unit spesifik dulu (Khusus Banin atau Khusus Banat)!', 'error');
+        }
+
+        document.getElementById('soBelumUnitLabel').innerText = filterUnit;
+        document.getElementById('soBelumSearch').value = '';
+        document.getElementById('soBelumSOList').innerHTML = '<p class="text-center text-xs text-slate-400 py-8"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Membandingkan dengan Master Barang...</p>';
+        document.getElementById('soBelumSOModal').style.display = 'flex';
+
+        try {
+          // 1. Ambil seluruh master barang (hingga 5000 item)
+          const { data: allMaster, error: errM } = await supaClient
+            .from('master_barang')
+            .select('*')
+            .range(0, 4999);
+          if (errM) throw errM;
+
+          var masterUnit = (allMaster || []).filter(b => {
+            var valUnit = String(b.im || b.unit || b.toko || b.unit_toko || b.cabang || '').toLowerCase();
+            return valUnit.includes(filterUnit.toLowerCase());
+          });
+
+          // 2. Ambil daftar barcode yang SUDAH di-SO (Pending) di unit ini
+          const { data: sudahSO, error: errS } = await supaClient
+            .from('riwayat_so')
+            .select('barcode')
+            .eq('status', 'Pending')
+            .eq('unit_toko', filterUnit);
+          if (errS) throw errS;
+
+          var setSudah = new Set((sudahSO || []).map(x => String(x.barcode || '').trim()));
+
+          // 3. Saring barang yang BELUM ada di riwayat_so
+          window.soBelumListCache = masterUnit.filter(b => !setSudah.has(String(b.barcode || '').trim()));
+
+          var totalMaster = masterUnit.length;
+          var totalSudah = totalMaster - window.soBelumListCache.length;
+          var persen = totalMaster > 0 ? Math.round((totalSudah / totalMaster) * 100) : 0;
+
+          document.getElementById('soBelumProgressText').innerText =
+            `Progress: ${totalSudah} / ${totalMaster} barang sudah di-SO (${persen}%) • Sisa ${window.soBelumListCache.length} belum dihitung`;
+          document.getElementById('soBelumProgressBar').style.width = persen + '%';
+
+          renderListBelumSO();
+        } catch (err) {
+          document.getElementById('soBelumSOList').innerHTML = '<p class="text-center text-xs text-rose-500 py-8">Gagal memuat: ' + err.message + '</p>';
+        }
+      }
+
+      function renderListBelumSO() {
+        var container = document.getElementById('soBelumSOList');
+        var q = (document.getElementById('soBelumSearch').value || '').trim().toLowerCase();
+        var filtered = window.soBelumListCache.filter(b =>
+          String(b.nama || '').toLowerCase().includes(q) || String(b.barcode || '').toLowerCase().includes(q)
+        );
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<p class="text-center text-xs text-emerald-600 font-bold py-8">Semua barang sudah di-SO / Tidak ditemukan.</p>';
+          return;
+        }
+
+        // Tampilkan maksimal 100 baris di layar agar HP tetap ringan (Export Excel tetap semua)
+        var sliced = filtered.slice(0, 100);
+        container.innerHTML = '';
+
+        sliced.forEach(b => {
+          var keys = Object.keys(b);
+          var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
+          var stokKomp = stokKey ? Number(b[stokKey]) : 0;
+
+          var div = document.createElement('div');
+          div.className = 'p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2 hover:border-amber-400 transition';
+          div.innerHTML = `
+            <div class="min-w-0">
+              <div class="font-black text-xs text-slate-800 truncate">${b.nama || '-'}</div>
+              <div class="text-[10px] font-mono text-slate-500">${b.barcode || 'Tanpa barcode'} • Stok Komp: <b class="text-slate-700">${stokKomp}</b></div>
+            </div>
+            <button type="button" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[10px] font-black shrink-0">
+              Hitung →
+            </button>
+          `;
+          div.querySelector('button').onclick = () => {
+            var unitAktif = document.getElementById('soFilterUnit').value;
+            if (document.getElementById('soUnitToko')) document.getElementById('soUnitToko').value = unitAktif;
+            document.getElementById('soBelumSOModal').style.display = 'none';
+            switchSoSubTab('scan');
+            pilihBarangUntukSO(b);
+          };
+          container.appendChild(div);
+        });
+
+        if (filtered.length > 100) {
+          var info = document.createElement('p');
+          info.className = 'text-center text-[10px] text-slate-400 py-2';
+          info.innerText = `Menampilkan 100 dari ${filtered.length} barang. Gunakan kotak pencarian atau Export Excel untuk melihat semuanya.`;
+          container.appendChild(info);
+        }
+      }
+
+      function exportExcelBelumSO() {
+        if (!window.soBelumListCache || window.soBelumListCache.length === 0) {
+          return showToast('Tidak ada barang tersisa!', 'info');
+        }
+        var unit = document.getElementById('soFilterUnit').value;
+        var rows = window.soBelumListCache.map((b, i) => {
+          var keys = Object.keys(b);
+          var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
+          return {
+            'No': i + 1,
+            'Unit': unit,
+            'Barcode': String(b.barcode || ''),
+            'Nama Barang': b.nama || '-',
+            'Kategori': b.kategori || '-',
+            'Stok Komputer': stokKey ? Number(b[stokKey]) : 0
+          };
+        });
+        var ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [{ wch: 5 }, { wch: 10 }, { wch: 18 }, { wch: 38 }, { wch: 18 }, { wch: 14 }];
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Belum Di-SO");
+        XLSX.writeFile(wb, `Belum_SO_${unit}_${new Date().toISOString().split('T')[0]}.xlsx`);
       }
 
       // ==========================================
@@ -9033,74 +9232,7 @@
         }
       }
 
-      async function exportExcelSO() {
-        showLoading('Menyiapkan Excel...');
-        try {
-          var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'ALL';
-          var filterSelisih = document.getElementById('soFilterSelisih') ? document.getElementById('soFilterSelisih').value : 'ALL';
-
-          let query = supaClient.from('riwayat_so').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
-          if (filterUnit && filterUnit !== 'ALL') {
-             query = query.eq('unit_toko', filterUnit);
-          }
-          if (filterSelisih === 'MINUS') {
-             query = query.lt('selisih', 0);
-          } else if (filterSelisih === 'PLUS') {
-             query = query.gt('selisih', 0);
-          } else if (filterSelisih === 'KLOP') {
-             query = query.eq('selisih', 0);
-          }
-
-          const { data, error } = await query;
-          hideLoading();
-          if (error) throw error;
-          if (!data || data.length === 0) return showToast('Tidak ada data untuk di-export!', 'error');
-
-          // Susun data menjadi baris & kolom Excel asli
-          var rows = data.map((r, index) => ({
-            'No': index + 1,
-            'Tanggal': r.tanggal || '-',
-            'Unit': r.unit_toko || '-',
-            'Petugas': r.petugas || '-',
-            'Barcode': String(r.barcode || ''), // Disimpan sebagai teks agar tidak berubah jadi E+11
-            'Nama Barang': r.nama_barang || '-',
-            'Stok Komputer': Number(r.stok_komputer) || 0,
-            'Stok Fisik': Number(r.stok_fisik) || 0,
-            'Selisih': Number(r.selisih) || 0,
-            'Harga Modal': Number(r.harga_modal) || 0,
-            'Total Selisih (Rp)': Number(r.total_kerugian) || 0
-          }));
-
-          // Buat file .xlsx menggunakan SheetJS
-          var ws = XLSX.utils.json_to_sheet(rows);
-          ws['!cols'] = [
-            { wch: 5 },  // No
-            { wch: 12 }, // Tanggal
-            { wch: 10 }, // Unit
-            { wch: 25 }, // Petugas
-            { wch: 18 }, // Barcode
-            { wch: 35 }, // Nama Barang
-            { wch: 14 }, // Stok Komputer
-            { wch: 12 }, // Stok Fisik
-            { wch: 10 }, // Selisih
-            { wch: 14 }, // Harga Modal
-            { wch: 18 }  // Total Selisih
-          ];
-
-          var wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, ws, "Laporan SO");
-
-          var labelUnit = filterUnit === 'ALL' ? 'SemuaUnit' : filterUnit;
-          var fileName = `Laporan_SO_${labelUnit}_${new Date().toISOString().split('T')[0]}.xlsx`;
-          XLSX.writeFile(wb, fileName);
-
-        } catch (err) {
-          hideLoading();
-          showToast('Gagal export: ' + err.message, 'error');
-        }
-      }
-
-      async function terapkanHasilSO() {
+        async function terapkanHasilSO() {
         if(!confirm('PERHATIAN! Semua stok di komputer akan diubah mengikuti stok fisik secara permanen. Yakin?')) return;
         
         showLoading('Mensinkronkan ke Master Barang...');
