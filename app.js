@@ -8725,6 +8725,7 @@
         if (!window.currentItemSO) return showToast('Scan barcode barang dulu!', 'error');
         
         var fisikBaru = Number(document.getElementById('soFisik').value) || 0;
+        var unitSO = document.getElementById('soUnitToko') ? document.getElementById('soUnitToko').value : 'Banin';
         
         var keys = Object.keys(window.currentItemSO);
         var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
@@ -8735,24 +8736,23 @@
         
         showLoading('Menyimpan hitungan...');
         try {
-          // 1. Cek apakah barcode ini sudah ada di daftar Pending
+          // 1. Cek apakah barcode INI di UNIT INI sudah ada di daftar Pending
           const { data: existing, error: errCek } = await supaClient
             .from('riwayat_so')
             .select('*')
             .eq('barcode', window.currentItemSO.barcode)
+            .eq('unit_toko', unitSO)
             .eq('status', 'Pending')
             .limit(1);
 
           if (errCek) throw errCek;
 
           if (existing && existing.length > 0) {
-            // 2A. JIKA SUDAH ADA: Jumlahkan (Akumulasi) dengan hitungan sebelumnya
             var dataLama = existing[0];
             var totalFisik = Number(dataLama.stok_fisik) + fisikBaru;
             var selisihBaru = totalFisik - Number(dataLama.stok_komputer);
             var kerugianBaru = selisihBaru * Number(dataLama.harga_modal);
 
-            // Gabungkan nama petugas jika berbeda
             var petugasGabungan = dataLama.petugas;
             if (!petugasGabungan.includes(currentUser.nama)) {
               petugasGabungan += ', ' + currentUser.nama;
@@ -8769,15 +8769,15 @@
               .eq('id', dataLama.id);
 
             if (errUpd) throw errUpd;
-            showToast('Ditambahkan! Total fisik sekarang: ' + totalFisik, 'success');
+            showToast('Ditambahkan ke ' + unitSO + '! Total fisik: ' + totalFisik, 'success');
 
           } else {
-            // 2B. JIKA BELUM ADA: Buat baris baru seperti biasa
             var selisih = fisikBaru - komputer;
             var totalKerugian = selisih * modal;
 
             var payload = {
               tanggal: new Date().toISOString().split('T')[0],
+              unit_toko: unitSO,
               barcode: window.currentItemSO.barcode,
               nama_barang: window.currentItemSO.nama,
               stok_komputer: komputer,
@@ -8791,12 +8791,16 @@
 
             const { error: errIns } = await supaClient.from('riwayat_so').insert([payload]);
             if (errIns) throw errIns;
-            showToast('Tersimpan! Silakan lanjut scan.', 'success');
+            showToast('Tersimpan di ' + unitSO + '! Silakan lanjut scan.', 'success');
           }
 
           hideLoading();
           
-          // Reset form & refresh tabel
+          // Otomatis samakan filter laporan dengan unit yang baru di-scan
+          if (document.getElementById('soFilterUnit')) {
+            document.getElementById('soFilterUnit').value = unitSO;
+          }
+
           document.getElementById('soBarcode').value = '';
           document.getElementById('soNamaBarang').innerText = '-';
           document.getElementById('soFisik').value = '';
@@ -8817,7 +8821,8 @@
         
         // Ambil nilai filter selisih yang baru kita buat
         var filterSelisih = document.getElementById('soFilterSelisih') ? document.getElementById('soFilterSelisih').value : 'ALL';
-        
+        var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'ALL';
+
         if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-10 text-center font-bold text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block"></i>Memuat...</td></tr>';
         
         try {
@@ -8827,6 +8832,10 @@
              query = query.ilike('nama_barang', '%' + keyword + '%');
           }
           
+          if (filterUnit && filterUnit !== 'ALL') {
+             query = query.eq('unit_toko', filterUnit);
+          }
+
           // Logika Filter Selisih ke Supabase Database
           if (filterSelisih === 'MINUS') {
              query = query.lt('selisih', 0); // Kurang dari 0
@@ -8923,8 +8932,12 @@
       async function exportExcelSO() {
         showLoading('Menyiapkan Excel...');
         try {
-          const { data, error } = await supaClient.from('riwayat_so').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
-          hideLoading();
+          var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'ALL';
+          let query = supaClient.from('riwayat_so').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
+          if (filterUnit && filterUnit !== 'ALL') {
+             query = query.eq('unit_toko', filterUnit);
+          }
+          const { data, error } = await query;
           if (error) throw error;
           if (data.length === 0) return showToast('Tidak ada data untuk di-export!', 'error');
 
