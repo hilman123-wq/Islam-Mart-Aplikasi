@@ -2966,19 +2966,35 @@
         </section>
 
         <!-- ========================================================================= -->
-        <!-- TAB: STOCK OPNAME (GABUNGAN FORM, LAPORAN & KAMERA) -->
+        <!-- TAB: STOCK OPNAME (SUB-TAB SCAN & LAPORAN + BLIND COUNT + SUMMARY) -->
         <!-- ========================================================================= -->
-        <section id="tab-stock-opname" style="display: none;" class="space-y-6">
-          
-          <!-- BAGIAN ATAS: FORM CARI & KAMERA -->
-          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-8 max-w-xl mx-auto space-y-5 text-center">
+        <section id="tab-stock-opname" style="display: none;" class="space-y-5">
+
+          <!-- SAKLAR SUB-TAB (ANTI-LAG DI HP) -->
+          <div class="max-w-xl mx-auto grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <button type="button" id="btnSoSubScan" onclick="switchSoSubTab('scan')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-emerald-600 text-white shadow-sm">
+              <i class="fa-solid fa-barcode"></i>
+              <span>1. Mode Scan</span>
+            </button>
+            <button type="button" id="btnSoSubLaporan" onclick="switchSoSubTab('laporan')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50">
+              <i class="fa-solid fa-clipboard-check"></i>
+              <span>2. Laporan Hasil SO</span>
+            </button>
+          </div>
+
+          <!-- ============================================== -->
+          <!-- SUB-TAB 1: FORM SCAN BARCODE & KAMERA          -->
+          <!-- ============================================== -->
+          <div id="soSubTabScan" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-8 max-w-xl mx-auto space-y-5 text-center">
             <div class="border-b pb-3">
               <h2 class="text-base sm:text-lg font-black text-slate-800 flex justify-center items-center gap-2">
                 <i class="fa-solid fa-boxes-stacked text-emerald-500"></i> Stock Opname Digital
               </h2>
               <p class="text-xs text-slate-500 mt-1">Gunakan scanner, kamera HP, atau ketik nama barang.</p>
             </div>
-            
+
             <div class="space-y-4 text-left">
               <div>
                 <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">Pilih Unit Toko *</label>
@@ -2988,18 +3004,19 @@
                   <option value="Banat">Islam Mart Banat</option>
                 </select>
               </div>
+
               <div>
                 <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">1. Cari Barang (Enter)</label>
                 <div class="flex gap-2">
-                  <input type="text" id="soBarcode" onkeypress="cariBarangSO(event)" placeholder="Ketik barcode / nama..." class="w-full p-4 bg-slate-50 border-2 border-emerald-100 rounded-xl font-bold text-slate-700 outline-none focus:bg-white focus:border-emerald-500 text-[15px]">
-                  
-                  <!-- TOMBOL KAMERA -->
-                  <button type="button" onclick="bukaKameraSO()" class="bg-slate-800 text-white w-16 rounded-xl hover:bg-slate-700 active:scale-95 transition flex items-center justify-center shadow-md">
-                     <i class="fa-solid fa-camera text-xl"></i>
+                  <input type="text" id="soBarcode" onkeypress="cariBarangSO(event)" placeholder="Ketik barcode / nama..."
+                    class="w-full p-4 bg-slate-50 border-2 border-emerald-100 rounded-xl font-bold text-slate-700 outline-none focus:bg-white focus:border-emerald-500 text-[15px]">
+                  <button type="button" onclick="bukaKameraSO()"
+                    class="bg-slate-800 text-white w-16 rounded-xl hover:bg-slate-700 active:scale-95 transition flex items-center justify-center shadow-md">
+                    <i class="fa-solid fa-camera text-xl"></i>
                   </button>
                 </div>
               </div>
-              
+
               <div class="bg-emerald-50 rounded-xl p-4 text-center border border-emerald-100">
                 <p class="text-[10px] font-bold text-emerald-600 uppercase mb-1">Nama Barang:</p>
                 <h3 id="soNamaBarang" class="font-black text-slate-800 text-lg sm:text-xl">-</h3>
@@ -3008,82 +3025,108 @@
               <form id="soForm" onsubmit="simpanFisikSO(event)" class="space-y-4">
                 <div>
                   <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">2. Input Jumlah Fisik di Rak</label>
-                  <input type="number" id="soFisik" required placeholder="0" class="w-full p-4 bg-white border-2 border-slate-200 rounded-xl font-black text-slate-800 outline-none focus:border-emerald-500 text-center text-2xl">
+                  <input type="number" id="soFisik" required placeholder="0"
+                    class="w-full p-4 bg-white border-2 border-slate-200 rounded-xl font-black text-slate-800 outline-none focus:border-emerald-500 text-center text-2xl">
                 </div>
-                <button type="submit" class="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
-                  <i class="fa-solid fa-floppy-disk"></i> SIMPAN & LIHAT HASIL
+                <button type="submit"
+                  class="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-floppy-disk"></i> SIMPAN HITUNGAN
                 </button>
               </form>
             </div>
           </div>
 
-         <!-- BAGIAN BAWAH: TABEL LAPORAN (DENGAN AKSI & PENCARIAN) -->
-          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
-            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between border-b pb-3 gap-3">
-              <div>
-                <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
-                  <i class="fa-solid fa-clipboard-check text-blue-500"></i> Laporan Rekonsiliasi SO
-                </h2>
-                <p class="text-[11px] sm:text-xs text-slate-500 mt-1">Daftar selisih barang Pending.</p>
-              </div>
-              
-             <!-- MENU FITUR: SEARCH, FILTER, EXCEL, REFRESH, TERAPKAN -->
-              <div class="flex flex-wrap gap-2 w-full lg:w-auto justify-end items-center">
-                
-                <!-- Kotak Pencarian -->
-                <div class="relative flex-1 lg:w-48 min-w-[150px]">
-                  <i class="fa-solid fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 text-xs"></i>
-                  <input type="text" id="soSearchInput" onkeyup="loadLaporanSO()" placeholder="Cari nama barang..." class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 transition">
-                </div>
-                
-                <!-- Filter Unit Toko (Pemisah Banin / Banat / DC) -->
-                <select id="soFilterUnit" onchange="loadLaporanSO()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500 transition cursor-pointer shadow-sm">
-                  <option value="Banin">Khusus Banin</option>
-                  <option value="Banat">Khusus Banat</option>
-                  <option value="Kantin Daycare">Kantin Daycare</option>
-                  <option value="ALL">Semua Unit</option>
-                </select>
-                <!-- Filter Selisih (BARU) -->
-                <select id="soFilterSelisih" onchange="loadLaporanSO()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500 transition cursor-pointer shadow-sm">
-                  <option value="ALL">Semua Selisih</option>
-                  <option value="MINUS">Selisih Kurang (-)</option>
-                  <option value="PLUS">Selisih Lebih (+)</option>
-                  <option value="KLOP">Sesuai (0)</option>
-                </select>
+          <!-- ============================================== -->
+          <!-- SUB-TAB 2: LAPORAN REKONSILIASI & SUMMARY      -->
+          <!-- ============================================== -->
+          <div id="soSubTabLaporan" style="display: none;" class="space-y-4">
 
-                <!-- Tombol Aksi -->
-                <button onclick="exportExcelSO()" class="px-3 py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm"><i class="fa-solid fa-file-excel"></i> Excel</button>
-                <button onclick="loadLaporanSO()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition shadow-sm"><i class="fa-solid fa-rotate"></i></button>
-                <button onclick="terapkanHasilSO()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center justify-center gap-2">
-                  <i class="fa-solid fa-check-double"></i> TERAPKAN
-                </button>
+            <!-- KARTU RINGKASAN (KHUSUS ADMIN / GUDANG / KEPALA TOKO) -->
+            <div id="soSummaryCards" style="display: none;" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-slate-400">Total Item Dihitung</p>
+                <h3 id="soSumTotalItem" class="text-xl font-black text-slate-800 mt-1">0 Barang</h3>
+              </div>
+              <div class="bg-rose-50 p-4 rounded-2xl border border-rose-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-rose-600">Total Selisih Kurang (Rugi)</p>
+                <h3 id="soSumTotalKurang" class="text-xl font-black text-rose-700 mt-1">Rp 0</h3>
+              </div>
+              <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-emerald-600">Total Selisih Lebih (+)</p>
+                <h3 id="soSumTotalLebih" class="text-xl font-black text-emerald-700 mt-1">Rp 0</h3>
               </div>
             </div>
-            
-            <div class="overflow-x-auto rounded-2xl border border-slate-100">
-              <table class="w-full text-left text-xs min-w-[850px]">
-                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
-                  <tr>
-                    <th class="py-3 px-3 w-10 text-center">No</th>
-                    <th class="py-3 px-3">Petugas</th>
-                    <th class="py-3 px-4">Barang & Barcode</th>
-                    <th class="py-3 px-3 text-center">Stok Komputer</th>
-                    <th class="py-3 px-3 text-center text-blue-600">Fisik (Rak)</th>
-                    <th class="py-3 px-3 text-center">Selisih</th>
-                    <th class="py-3 px-3 text-right">Nilai (Rp)</th>
-                    <th class="py-3 px-3 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody id="soReportTableBody" class="divide-y divide-slate-100 text-slate-700">
-                  <tr><td colspan="8" class="py-6 text-center text-slate-400">Memuat laporan...</td></tr>
-                </tbody>
-              </table>
+
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+              <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between border-b pb-3 gap-3">
+                <div>
+                  <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-clipboard-check text-blue-500"></i> Laporan Rekonsiliasi SO
+                  </h2>
+                  <p class="text-[11px] sm:text-xs text-slate-500 mt-1">Daftar hitungan barang Pending (Belum diterapkan ke master).</p>
+                </div>
+
+                <!-- MENU FITUR -->
+                <div class="flex flex-wrap gap-2 w-full lg:w-auto justify-end items-center">
+                  <div class="relative flex-1 lg:w-44 min-w-[140px]">
+                    <i class="fa-solid fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="soSearchInput" onkeyup="loadLaporanSO()" placeholder="Cari nama barang..."
+                      class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 transition">
+                  </div>
+
+                  <select id="soFilterUnit" onchange="loadLaporanSO()"
+                    class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500 transition cursor-pointer shadow-sm">
+                    <option value="Banin">Khusus Banin</option>
+                    <option value="Banat">Khusus Banat</option>
+                    <option value="ALL">Semua Unit</option>
+                  </select>
+
+                  <select id="soFilterSelisih" onchange="loadLaporanSO()" style="display: none;"
+                    class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500 transition cursor-pointer shadow-sm">
+                    <option value="ALL">Semua Selisih</option>
+                    <option value="MINUS">Selisih Kurang (-)</option>
+                    <option value="PLUS">Selisih Lebih (+)</option>
+                    <option value="KLOP">Sesuai (0)</option>
+                  </select>
+
+                  <button id="btnSoExcel" onclick="exportExcelSO()" style="display: none;"
+                    class="px-3 py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm">
+                    <i class="fa-solid fa-file-excel"></i> Excel
+                  </button>
+                  <button onclick="loadLaporanSO()"
+                    class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition shadow-sm">
+                    <i class="fa-solid fa-rotate"></i>
+                  </button>
+                  <button id="btnSoTerapkan" onclick="terapkanHasilSO()" style="display: none;"
+                    class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check-double"></i> TERAPKAN
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                <table class="w-full text-left text-xs min-w-[600px]">
+                  <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                    <tr>
+                      <th class="py-3 px-3 w-10 text-center">No</th>
+                      <th class="py-3 px-3">Petugas</th>
+                      <th class="py-3 px-4">Barang & Barcode</th>
+                      <th class="so-mgr-col py-3 px-3 text-center">Stok Komputer</th>
+                      <th class="py-3 px-3 text-center text-blue-600">Fisik (Rak)</th>
+                      <th class="so-mgr-col py-3 px-3 text-center">Selisih</th>
+                      <th class="so-mgr-col py-3 px-3 text-right">Nilai (Rp)</th>
+                      <th class="so-mgr-col py-3 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="soReportTableBody" class="divide-y divide-slate-100 text-slate-700">
+                    <tr><td colspan="8" class="py-6 text-center text-slate-400">Memuat laporan...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
-          <!-- ============================================== -->
-          <!-- POP-UP MODAL KAMERA DAN PILIH BARANG GANDA   -->
-          <!-- ============================================== -->
+          <!-- POP-UP MODAL KAMERA DAN PILIH BARANG GANDA -->
           <div id="soCameraModal" class="fixed inset-0 bg-slate-900/90 z-[70] hidden flex items-center justify-center p-4 backdrop-blur-sm">
             <div class="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col">
               <div class="p-4 border-b flex justify-between items-center bg-slate-50">
@@ -3102,9 +3145,7 @@
                 <h3 class="font-black text-emerald-800">Ditemukan Beberapa Barang:</h3>
                 <button onclick="document.getElementById('soPilihBarangModal').style.display='none'" class="text-rose-500 font-bold px-2">Batal</button>
               </div>
-              <div class="p-4 overflow-y-auto custom-scrollbar flex-1 space-y-2" id="soPilihBarangList">
-                <!-- Daftar nama ganda masuk sini -->
-              </div>
+              <div class="p-4 overflow-y-auto custom-scrollbar flex-1 space-y-2" id="soPilihBarangList"></div>
             </div>
           </div>
         </section>
