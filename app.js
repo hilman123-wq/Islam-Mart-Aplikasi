@@ -8724,48 +8724,86 @@
         e.preventDefault();
         if (!window.currentItemSO) return showToast('Scan barcode barang dulu!', 'error');
         
-        var fisik = Number(document.getElementById('soFisik').value) || 0;
+        var fisikBaru = Number(document.getElementById('soFisik').value) || 0;
         
-        // PENCARIAN KOLOM OTOMATIS (SUPER AI DETECT)
-        // Sistem akan membongkar isi database dan mencari sendiri kolom mana yang mengandung kata "stok", "qty", atau "sisa"
         var keys = Object.keys(window.currentItemSO);
-        
         var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
         var komputer = stokKey ? Number(window.currentItemSO[stokKey]) : 0;
         
         var modalKey = keys.find(k => k.toLowerCase().includes('modal') || k.toLowerCase().includes('beli') || k.toLowerCase() === 'hpp');
         var modal = modalKey ? Number(window.currentItemSO[modalKey]) : 0;
         
-        var selisih = fisik - komputer;
-        var totalKerugian = selisih * modal; // Jika minus artinya rugi (barang hilang)
-        
-        var payload = {
-          tanggal: new Date().toISOString().split('T')[0],
-          barcode: window.currentItemSO.barcode,
-          nama_barang: window.currentItemSO.nama,
-          stok_komputer: komputer,
-          stok_fisik: fisik,
-          selisih: selisih,
-          harga_modal: modal,
-          total_kerugian: totalKerugian,
-          petugas: currentUser.nama,
-          status: 'Pending' 
-        };
-        
         showLoading('Menyimpan hitungan...');
         try {
-          const { error } = await supaClient.from('riwayat_so').insert([payload]);
+          // 1. Cek apakah barcode ini sudah ada di daftar Pending
+          const { data: existing, error: errCek } = await supaClient
+            .from('riwayat_so')
+            .select('*')
+            .eq('barcode', window.currentItemSO.barcode)
+            .eq('status', 'Pending')
+            .limit(1);
+
+          if (errCek) throw errCek;
+
+          if (existing && existing.length > 0) {
+            // 2A. JIKA SUDAH ADA: Jumlahkan (Akumulasi) dengan hitungan sebelumnya
+            var dataLama = existing[0];
+            var totalFisik = Number(dataLama.stok_fisik) + fisikBaru;
+            var selisihBaru = totalFisik - Number(dataLama.stok_komputer);
+            var kerugianBaru = selisihBaru * Number(dataLama.harga_modal);
+
+            // Gabungkan nama petugas jika berbeda
+            var petugasGabungan = dataLama.petugas;
+            if (!petugasGabungan.includes(currentUser.nama)) {
+              petugasGabungan += ', ' + currentUser.nama;
+            }
+
+            const { error: errUpd } = await supaClient
+              .from('riwayat_so')
+              .update({
+                stok_fisik: totalFisik,
+                selisih: selisihBaru,
+                total_kerugian: kerugianBaru,
+                petugas: petugasGabungan
+              })
+              .eq('id', dataLama.id);
+
+            if (errUpd) throw errUpd;
+            showToast('Ditambahkan! Total fisik sekarang: ' + totalFisik, 'success');
+
+          } else {
+            // 2B. JIKA BELUM ADA: Buat baris baru seperti biasa
+            var selisih = fisikBaru - komputer;
+            var totalKerugian = selisih * modal;
+
+            var payload = {
+              tanggal: new Date().toISOString().split('T')[0],
+              barcode: window.currentItemSO.barcode,
+              nama_barang: window.currentItemSO.nama,
+              stok_komputer: komputer,
+              stok_fisik: fisikBaru,
+              selisih: selisih,
+              harga_modal: modal,
+              total_kerugian: totalKerugian,
+              petugas: currentUser.nama,
+              status: 'Pending'
+            };
+
+            const { error: errIns } = await supaClient.from('riwayat_so').insert([payload]);
+            if (errIns) throw errIns;
+            showToast('Tersimpan! Silakan lanjut scan.', 'success');
+          }
+
           hideLoading();
-          if (error) throw error;
           
-          showToast('Tersimpan! Silakan lanjut scan.', 'success');
-          
+          // Reset form & refresh tabel
           document.getElementById('soBarcode').value = '';
           document.getElementById('soNamaBarang').innerText = '-';
           document.getElementById('soFisik').value = '';
           window.currentItemSO = null;
           document.getElementById('soBarcode').focus();
-          loadLaporanSO(); // Otomatis perbarui tabel di bawah setelah scan
+          loadLaporanSO();
+
         } catch(err) {
           hideLoading();
           showToast('Gagal menyimpan: ' + err.message, 'error');
