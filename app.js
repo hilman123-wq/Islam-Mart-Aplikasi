@@ -441,7 +441,7 @@
         else if (isGudang) {
           if (btmForm) btmForm.style.display = 'flex';
           if (btmLapMingguan) btmLapMingguan.style.display = 'flex';
-          if (btmLapBulanan) btmLapBulanan.style.display = 'flex';
+          // if (btmLapBulanan) btmLapBulanan.style.display = 'flex';
           if (btmLaporan) btmLaporan.style.display = 'flex';
           if (btmBarang) btmBarang.style.display = 'flex';
           if (btmSystemLogs) btmSystemLogs.style.display = 'flex';
@@ -459,7 +459,7 @@
         else if (isKeuangan) {
           if (btmForm) btmForm.style.display = 'flex';
           if (btmLapMingguan) btmLapMingguan.style.display = 'flex';
-          if (btmLapBulanan) btmLapBulanan.style.display = 'flex';
+          //if (btmLapBulanan) btmLapBulanan.style.display = 'flex';
           if (btmLaporan) btmLaporan.style.display = 'flex';
         }
        // ATURAN 4: KEPALA ADMINISTRASI / ADMIN
