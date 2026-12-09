@@ -3913,7 +3913,33 @@
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
+     <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      @media (max-width: 639px) {
+        .mobile-overflow-hidden { display: none !important; }
+      }
+    </style>
+
     <div id="bottomNavBar" class="fixed bottom-0 inset-x-0 z-50 pointer-events-none">
+      <!-- MODAL POP-UP MENU LAINNYA (KHUSUS HP) -->
+    <div id="mobileMoreMenuModal" style="display: none;" onclick="if(event.target===this) closeModal('mobileMoreMenuModal')"
+      class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[90] flex items-end justify-center p-3">
+      <div class="bg-white rounded-3xl w-full max-w-md p-5 shadow-2xl border border-slate-200 space-y-4 mb-2">
+        <div class="flex items-center justify-between border-b pb-3">
+          <h3 class="text-sm font-black text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-grid-2 text-emerald-600"></i> Menu Lainnya
+          </h3>
+          <button type="button" onclick="closeModal('mobileMoreMenuModal')"
+            class="w-8 h-8 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div id="mobileMoreMenuGrid" class="grid grid-cols-3 gap-2.5">
+          <!-- Daftar menu sisa diisi otomatis oleh JS -->
+        </div>
+      </div>
+    </div>
       <!-- PERBAIKAN: Tambahkan 'w-full' agar bar putih membentang penuh ke ujung kanan -->
       <div class="w-full bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] pointer-events-auto flex items-end justify-center">
         
@@ -3923,6 +3949,8 @@
           <!-- AREA TOMBOL MENU (BISA DI-SWIPE KE KANAN-KIRI DI HP) -->
           <div class="flex-1 overflow-x-auto flex-nowrap no-scrollbar flex items-center justify-start gap-1 sm:gap-4 lg:gap-6 px-2 sm:px-6 py-2 sm:py-3">
             
+            <!-- AREA TOMBOL MENU -->
+          <div id="bottomNavMenuList" class="flex-1 overflow-x-auto flex-nowrap no-scrollbar flex items-center justify-around sm:justify-start gap-1 sm:gap-4 lg:gap-6 px-2 sm:px-6 py-2 sm:py-3">
             <button id="btnNavBtmBeranda" onclick="switchTab('dashboard')"
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
               <i class="fa-solid fa-gauge-high text-[13px] sm:text-xl"></i>
@@ -4066,6 +4094,14 @@
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-purple-600 focus:text-purple-600 transition-colors">
               <i class="fa-solid fa-sack-dollar text-[13px] sm:text-xl"></i>
               <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Keuangan</span>
+            </button>
+          </div>
+
+          <!-- TOMBOL LAINNYA (OTOMATIS MUNCUL DI HP JIKA MENU > 4) -->
+            <button id="btnNavBtmLainnya" type="button" onclick="openMobileMoreMenu()" style="display: none;"
+              class="w-14 shrink-0 sm:hidden flex flex-col items-center gap-1 text-slate-600 hover:text-emerald-600 transition-colors">
+              <i class="fa-solid fa-ellipsis text-[15px]"></i>
+              <span class="text-[8px] font-black mt-0.5 tracking-tight">Lainnya</span>
             </button>
           </div>
 

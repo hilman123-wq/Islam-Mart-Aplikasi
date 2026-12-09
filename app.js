@@ -560,6 +560,7 @@
           }
         }
 
+        updateMobileMoreMenu();
         loadCriteriaAndBuildForms();
         loadUsersForDropdowns();
         loadMasterBarangAutocompleteData();
@@ -9258,4 +9259,54 @@
           hideLoading();
           showToast('Gagal mengubah: ' + err.message, 'error');
         }
+      }
+
+      // ==========================================
+      // MENU "LAINNYA" OTOMATIS UNTUK NAVIGASI HP
+      // ==========================================
+      function updateMobileMoreMenu() {
+        var container = document.getElementById('bottomNavMenuList');
+        var btnMore = document.getElementById('btnNavBtmLainnya');
+        if (!container || !btnMore) return;
+
+        var allBtns = Array.from(container.querySelectorAll('button')).filter(b => b.id !== 'btnNavBtmLainnya');
+        allBtns.forEach(b => b.classList.remove('mobile-overflow-hidden'));
+
+        var visibleBtns = allBtns.filter(b => b.style.display !== 'none');
+        var maxMobileButtons = 4; // Maksimal 4 tombol utama di HP (+ Lainnya + Isi Form)
+
+        if (visibleBtns.length > maxMobileButtons) {
+          visibleBtns.slice(maxMobileButtons).forEach(b => b.classList.add('mobile-overflow-hidden'));
+          btnMore.style.display = 'flex';
+        } else {
+          btnMore.style.display = 'none';
+        }
+      }
+
+      function openMobileMoreMenu() {
+        var container = document.getElementById('bottomNavMenuList');
+        var grid = document.getElementById('mobileMoreMenuGrid');
+        if (!container || !grid) return;
+
+        var hiddenBtns = Array.from(container.querySelectorAll('button.mobile-overflow-hidden'));
+        grid.innerHTML = '';
+
+        hiddenBtns.forEach(origBtn => {
+          var iconEl = origBtn.querySelector('i');
+          var spanEl = origBtn.querySelector('span');
+          var iconClass = iconEl ? iconEl.className.replace(/text-\[.*?\]|sm:text-\w+/g, '') : 'fa-solid fa-circle';
+          var labelText = spanEl ? spanEl.innerText : 'Menu';
+
+          var card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'p-3.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-2xl flex flex-col items-center justify-center gap-2 active:scale-95 transition';
+          card.innerHTML = `<i class="${iconClass} text-xl text-emerald-700"></i><span class="text-[11px] font-black text-slate-700 text-center leading-tight">${labelText}</span>`;
+          card.onclick = function() {
+            closeModal('mobileMoreMenuModal');
+            origBtn.click();
+          };
+          grid.appendChild(card);
+        });
+
+        openModal('mobileMoreMenuModal');
       }
