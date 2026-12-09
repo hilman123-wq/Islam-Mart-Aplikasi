@@ -1926,6 +1926,17 @@
         <!-- TAB: LAPORAN MINGGUAN -->
         <!-- ========================================================================= -->
         <section id="tab-weekly-report" style="display: none;" class="space-y-6">
+          <!-- SAKLAR MINGGUAN / BULANAN -->
+          <div class="max-w-md mx-auto grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm mb-4">
+            <button type="button" onclick="switchTab('weekly-report')"
+              class="py-2 px-3 rounded-xl text-xs font-black bg-sky-600 text-white shadow-sm flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-calendar-week"></i> <span>1. Lap. Mingguan</span>
+            </button>
+            <button type="button" onclick="switchTab('monthly-raport')"
+              class="py-2 px-3 rounded-xl text-xs font-black text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-award"></i> <span>2. Raport Bulanan</span>
+            </button>
+          </div>
           <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
               <div>
@@ -2025,6 +2036,17 @@
         <!-- TAB: RAPORT BULANAN (RANKING) -->
         <!-- ========================================================================= -->
         <section id="tab-monthly-raport" style="display: none;" class="space-y-6">
+          <!-- SAKLAR MINGGUAN / BULANAN -->
+          <div class="max-w-md mx-auto grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm mb-4">
+            <button type="button" onclick="switchTab('weekly-report')"
+              class="py-2 px-3 rounded-xl text-xs font-black text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-calendar-week"></i> <span>1. Lap. Mingguan</span>
+            </button>
+            <button type="button" onclick="switchTab('monthly-raport')"
+              class="py-2 px-3 rounded-xl text-xs font-black bg-amber-500 text-white shadow-sm flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-award"></i> <span>2. Raport Bulanan</span>
+            </button>
+          </div>
           <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
               <div>
@@ -3952,11 +3974,11 @@
             </button>
 
             <!-- TOMBOL KHUSUS GUDANG -->
-            <button id="btnNavBtmLapMingguan" onclick="switchTab('weekly-report')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-sky-600 focus:text-sky-600 transition-colors">
-              <i class="fa-solid fa-calendar-week text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Lap. Minggu</span>
-            </button>
+           <button id="btnNavBtmLapMingguan" onclick="switchTab('weekly-report')" style="display: none;"
+            class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
+            <i class="fa-solid fa-award text-[13px] sm:text-xl"></i>
+            <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Evaluasi</span>
+          </button>
 
             <button id="btnNavBtmLapBulanan" onclick="switchTab('monthly-raport')" style="display: none;"
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-amber-600 focus:text-amber-600 transition-colors">

@@ -369,7 +369,7 @@
         if (btmForm) btmForm.style.display = 'none';
         if (btmMenu) btmMenu.style.display = 'none';
         if (btmLapMingguan) btmLapMingguan.style.display = 'none';
-        if (btmLapBulanan) btmLapBulanan.style.display = 'none';
+        // if (btmLapBulanan) btmLapBulanan.style.display = 'none';
         if (btmBazarKasir) btmBazarKasir.style.display = 'none';
         if (btmBazarNota) btmBazarNota.style.display = 'none';
         if (btmBazarRiwayat) btmBazarRiwayat.style.display = 'none';
