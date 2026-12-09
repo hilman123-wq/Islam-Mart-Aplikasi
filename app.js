@@ -610,18 +610,23 @@
 
       function switchTab(tabId) {
         var roleStr = String(currentUser ? currentUser.role : '').toLowerCase();
+        var unameStr = String(currentUser ? currentUser.username : '').toLowerCase();
         var isGudang = roleStr.includes('gudang');
         var isKepalaAdmin = roleStr.includes('kepala administrasi');
         var isAdmin = isUserAdmin(currentUser) || isKepalaAdmin;
 
+        // 1. CEK HAK AKSES SEBELUM MEMBUKA TAB
         if (['user-management', 'supplier-management', 'santri-management'].includes(tabId) && !isAdmin) {
           showToast('Menu khusus Administrator!', 'error'); tabId = 'dashboard';
         } else if (tabId === 'wa-reminder' && !isGudang && !isAdmin) {
           showToast('Menu Pengingat WA khusus untuk Kepala Toko dan Gudang!', 'error'); tabId = 'dashboard';
+        } else if (tabId === 'system-logs' && !isAdmin && !isGudang) {
+          showToast('Menu CCTV khusus Admin & Gudang!', 'error'); tabId = 'dashboard';
+        } else if (tabId === 'pembelian-gudang' && !isGudang) {
+          showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error'); tabId = 'dashboard';
+        } else if (tabId === 'keuangan-retail' && !roleStr.includes('keuangan') && unameStr !== 'admin' && !isKepalaAdmin) {
+          showToast('Menu Keuangan khusus untuk bagian Keuangan!', 'error'); tabId = 'dashboard';
         }
-        else if (tabId === 'system-logs' && !isAdmin && !isGudang) {
-            showToast('Menu CCTV khusus Admin & Gudang!', 'error'); tabId = 'dashboard';
-          }
 
         // Catat perpindahan halaman ke riwayat tombol Back HP
         if (!window.isHandlingPopState && activeTab !== tabId) {
@@ -632,9 +637,9 @@
         var activeBtn = document.getElementById('nav-' + tabId);
         if (activeBtn) { activeBtn.classList.remove('text-slate-300'); activeBtn.classList.add('text-emerald-400', 'bg-emerald-950/40', 'border', 'border-emerald-800/50'); }
 
-        // Mendaftarkan seluruh Tab yang ada di aplikasi agar ditutup otomatis saat pindah menu
-        ['produksi-permak','stok-permak', 'dashboard', 'order-create', 'order-history', 'master-barang', 'clhk-form', 'clhg-form', 'clhka-form', 'clhp-form', 'clhdp-form','data-history', 'weekly-report', 'monthly-raport', 'laporan-bulanan', 'user-management', 'wa-reminder', 'master-aset', 'clhs-form', 'santri-management', 'bazar-management', 'system-logs', 'rab-create', 'rab-history', 'stock-opname','pos-kasir'].forEach(t => {
-          if (document.getElementById('tab-' + t)) document.getElementById('tab-' + t).style.display = 'none';
+        // 2. TUTUP OTOMATIS SEMUA SECTION YANG BERAWALAN "tab-"
+        document.querySelectorAll('section[id^="tab-"]').forEach(sec => {
+          sec.style.display = 'none';
         });
         if (document.getElementById('tab-' + tabId)) document.getElementById('tab-' + tabId).style.display = 'block';
         window.scrollTo(0, 0);
@@ -644,6 +649,7 @@
           if (btnBackShop) btnBackShop.style.display = (tabId === 'order-history') ? 'flex' : 'none';
         }
 
+        // 3. MUAT DATA SESUAI TAB YANG DIBUKA
         if (tabId === 'dashboard') loadDashboard();
         else if (tabId === 'order-create') { document.getElementById('orderTanggal').value = new Date().toISOString().substring(0, 10); clearPoCart(); renderPoCatalog(); }
         else if (tabId === 'master-barang') loadMasterBarang(false);
@@ -656,10 +662,9 @@
         else if (tabId === 'wa-reminder') loadWaReminder(false);
         else if (tabId === 'santri-management') loadSantriTable(false);
         else if (tabId === 'bazar-management') initBazarView(false);
-        else if (tabId === 'bazar-management') initBazarView(false);
         else if (tabId === 'clhk-form') checkAndLoadChecklistByDate('CLHK');
         else if (tabId === 'clhg-form') checkAndLoadChecklistByDate('CLHG');
-       else if (tabId === 'clhka-form') checkAndLoadChecklistByDate('CLHKA');
+        else if (tabId === 'clhka-form') checkAndLoadChecklistByDate('CLHKA');
         else if (tabId === 'clhp-form') checkAndLoadChecklistByDate('CLHP');
         else if (tabId === 'clhdp-form') checkAndLoadChecklistByDate('CLHDP');
         else if (tabId === 'stok-permak') loadStokPermak(false);
@@ -675,14 +680,8 @@
         else if (tabId === 'rab-history') loadRabHistory();
         else if (tabId === 'stock-opname') loadLaporanSO();
         else if (tabId === 'pos-kasir') initPosTab();
-        else if (tabId === 'pembelian-gudang' && !isGudang) {
-          showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error');
-          tabId = 'dashboard';
-        }
-        else if (tabId === 'keuangan-retail' && !roleStr.includes('keuangan') && unameStr !== 'admin' && !roleStr.includes('kepala administrasi')) {
-          showToast('Menu Keuangan khusus untuk bagian Keuangan!', 'error');
-          tabId = 'dashboard';
-        }
+        else if (tabId === 'pembelian-gudang') initPembelianTab();
+        else if (tabId === 'keuangan-retail') initKeuanganTab();
       }
 
       function refreshTab() {
