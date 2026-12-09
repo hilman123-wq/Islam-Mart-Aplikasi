@@ -9302,9 +9302,13 @@
           card.className = 'p-3.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-2xl flex flex-col items-center justify-center gap-2 active:scale-95 transition';
           card.innerHTML = `<i class="${iconClass} text-xl text-emerald-700"></i><span class="text-[11px] font-black text-slate-700 text-center leading-tight">${labelText}</span>`;
           card.onclick = function() {
-            closeModal('mobileMoreMenuModal');
-            origBtn.click();
-          };
+         closeModal('mobileMoreMenuModal');
+         if (typeof origBtn.onclick === 'function') {
+           origBtn.onclick();
+         } else {
+           origBtn.click();
+         }
+       };
           grid.appendChild(card);
         });
 
