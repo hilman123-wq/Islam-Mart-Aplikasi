@@ -877,6 +877,7 @@
               stokKritis: resStokKritis.count || 0,
               setoranPending: resSetoran.count || 0,
               hutangPending: resHutang.count || 0,
+              expiredPending: resExpired.count || 0,
               avgBanin, avgBanat, countBanin, countBanat
             },
             charts: { labels: chartLabels, posBanin: posBaninData, posBanat: posBanatData, checkBanin: checkBaninData, checkBanat: checkBanatData }
@@ -964,6 +965,7 @@
         var showSetoran = (isKeuangan || isAdmin || isKepalaAdmin) && res.stats.setoranPending > 0;
         var showHutang = (isGudang || isAdmin || isKepalaAdmin) && res.stats.hutangPending > 0;
         var showStok = (isGudang || isAdmin || isKepalaAdmin) && res.stats.stokKritis > 0;
+        
 
         if (document.getElementById('alertSetoranCount')) document.getElementById('alertSetoranCount').innerText = res.stats.setoranPending;
         if (document.getElementById('alertHutangCount')) document.getElementById('alertHutangCount').innerText = res.stats.hutangPending;
@@ -972,7 +974,12 @@
         if (boxSetoran) boxSetoran.style.display = showSetoran ? 'flex' : 'none';
         if (boxHutang) boxHutang.style.display = showHutang ? 'flex' : 'none';
         if (boxStok) boxStok.style.display = showStok ? 'flex' : 'none';
-        if (alertsWrap) alertsWrap.style.display = (!isKasirUser && (showSetoran || showHutang || showStok)) ? 'grid' : 'none';
+        if (alertsWrap) alertsWrap.style.display = (!isKasirUser && (showSetoran || showHutang || showStok || showExpired)) ? 'grid' : 'none';
+
+        var boxExpired = document.getElementById('alertBoxExpired');
+        var showExpired = (isGudang || isAdmin || isKepalaAdmin) && res.stats.expiredPending > 0;
+        if (document.getElementById('alertExpiredCount')) document.getElementById('alertExpiredCount').innerText = res.stats.expiredPending;
+        if (boxExpired) boxExpired.style.display = showExpired ? 'flex' : 'none';
 
         // 4. Judul Grafik + Tombol Mode (Mulai Tgl 1 vs 7 Hari)
         var isMonth = window.dashboardChartMode !== '7DAYS';
@@ -1399,7 +1406,7 @@
               priceWarning + 
             '</td>' +
             '<td class="py-3 px-3 text-center"><div class="flex items-center justify-center gap-1.5">' +
-            btnCetak + btnEdit + btnHapus +
+            btnCetak + btnEdit + btnHapus + btnKartu + 
             '</div></td></tr>';
         });
 
@@ -9168,8 +9175,7 @@
               .update({ status: 'Diterapkan' })
               .eq('id', item.id);
 
-            // <-- TAMBAHKAN DI SINI
-            if (typeof catatKartuStok === 'function') {
+           if (typeof catatKartuStok === 'function') {
               await catatKartuStok({
                 unit_toko: filterUnit,
                 barcode: item.barcode,
@@ -9181,6 +9187,16 @@
               });
             }
           }
+
+          // <-- TAMBAHKAN KEMBALI BAGIAN YANG HILANG INI:
+          hideLoading();
+          showToast('Berhasil! ' + listSO.length + ' barang di ' + filterUnit + ' telah diperbarui.', 'success');
+          loadLaporanSO();
+        } catch (err) {
+          hideLoading();
+          showToast('Gagal menerapkan: ' + err.message, 'error');
+        }
+      }
 
       // ==========================================
       // FITUR AKSI & EXCEL SO
