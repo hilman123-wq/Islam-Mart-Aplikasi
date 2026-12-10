@@ -1,0 +1,347 @@
+// =========================================================================
+// MODUL GUDANG PUSAT (DC) & MUTASI STOK ANTAR-UNIT
+// =========================================================================
+window.mutasiCart = [];
+window.cachedMutasiList = [];
+
+function initMutasiTab() {
+  var tglEl = document.getElementById('mutasiTanggal');
+  if (tglEl && !tglEl.value) tglEl.value = new Date().toISOString().split('T')[0];
+  renderMutasiCart();
+  loadRiwayatMutasi();
+}
+
+function switchMutasiSubTab(mode) {
+  var tabKirim = document.getElementById('mutasiSubTabKirim');
+  var tabRiwayat = document.getElementById('mutasiSubTabRiwayat');
+  var btnKirim = document.getElementById('btnMutasiSubKirim');
+  var btnRiwayat = document.getElementById('btnMutasiSubRiwayat');
+
+  if (mode === 'kirim') {
+    if (tabKirim) tabKirim.style.display = 'block';
+    if (tabRiwayat) tabRiwayat.style.display = 'none';
+    if (btnKirim) btnKirim.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-sm';
+    if (btnRiwayat) btnRiwayat.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50';
+  } else {
+    if (tabKirim) tabKirim.style.display = 'none';
+    if (tabRiwayat) tabRiwayat.style.display = 'block';
+    if (btnRiwayat) btnRiwayat.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-emerald-600 text-white shadow-sm';
+    if (btnKirim) btnKirim.className = 'py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50';
+    loadRiwayatMutasi();
+  }
+}
+
+function kosongkanCartMutasi(silent) {
+  window.mutasiCart = [];
+  renderMutasiCart();
+  if (!silent) showToast('Daftar mutasi dikosongkan.', 'info');
+}
+
+async function cariBarangMutasi(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  var q = document.getElementById('mutasiScanInput').value.trim();
+  var unitAsal = document.getElementById('mutasiUnitAsal').value;
+  if (!q) return;
+
+  showLoading('Mencari barang di ' + unitAsal + '...');
+  try {
+    var cleanQ = q.replace(/,/g, ' ');
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', unitAsal)
+      .or(`barcode.eq.${cleanQ},nama.ilike.%${cleanQ}%`)
+      .limit(20);
+
+    hideLoading();
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      return showToast('Barang tidak ditemukan di ' + unitAsal + '!', 'error');
+    }
+
+    if (data.length === 1 || data[0].barcode === q) {
+      tambahKeCartMutasi(data[0]);
+      document.getElementById('mutasiScanInput').value = '';
+    } else {
+      tampilkanModalPilihBarangMutasi(data);
+    }
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal mencari: ' + err.message, 'error');
+  }
+}
+
+function tampilkanModalPilihBarangMutasi(list) {
+  var wrap = document.getElementById('mutasiPilihBarangList');
+  wrap.innerHTML = '';
+  list.forEach(b => {
+    var div = document.createElement('div');
+    div.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-indigo-50 flex items-center justify-between gap-2 transition';
+    div.onclick = () => {
+      tambahKeCartMutasi(b);
+      document.getElementById('mutasiPilihBarangModal').style.display = 'none';
+      document.getElementById('mutasiScanInput').value = '';
+    };
+    div.innerHTML = `
+      <div class="min-w-0">
+        <div class="font-black text-xs text-slate-800 truncate">${b.nama}</div>
+        <div class="text-[10px] font-mono text-slate-500">${b.barcode || '-'} • Stok ${b.im}: <b>${b.qty || 0}</b></div>
+      </div>
+      <span class="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[10px] font-black shrink-0">+ Pilih</span>
+    `;
+    wrap.appendChild(div);
+  });
+  document.getElementById('mutasiPilihBarangModal').style.display = 'flex';
+}
+
+function tambahKeCartMutasi(b) {
+  var stokTersedia = Number(b.qty) || 0;
+  if (stokTersedia <= 0) {
+    return showToast('Stok "' + b.nama + '" di unit asal kosong (0)!', 'error');
+  }
+
+  var existing = window.mutasiCart.find(x => x.id === b.id);
+  if (existing) {
+    if (existing.qty + 1 > stokTersedia) return showToast('Melebihi sisa stok (' + stokTersedia + ')!', 'error');
+    existing.qty += 1;
+  } else {
+    window.mutasiCart.push({
+      id: b.id,
+      barcode: b.barcode || '',
+      nama: b.nama,
+      kategori: b.kategori || 'Lainnya',
+      harga_beli: Number(b.harga_beli) || 0,
+      harga_jual: Number(b.harga_jual) || 0,
+      supplier: b.supplier || '',
+      stok_asal: stokTersedia,
+      qty: 1
+    });
+  }
+  renderMutasiCart();
+}
+
+function ubahQtyMutasi(idx, val) {
+  var item = window.mutasiCart[idx];
+  if (!item) return;
+  var n = parseInt(val, 10) || 1;
+  if (n > item.stok_asal) {
+    showToast('Maksimal stok tersedia: ' + item.stok_asal, 'error');
+    n = item.stok_asal;
+  }
+  if (n <= 0) window.mutasiCart.splice(idx, 1);
+  else item.qty = n;
+  renderMutasiCart();
+}
+
+function hapusItemMutasi(idx) {
+  window.mutasiCart.splice(idx, 1);
+  renderMutasiCart();
+}
+
+function renderMutasiCart() {
+  var tb = document.getElementById('mutasiCartTableBody');
+  var elTotal = document.getElementById('mutasiTotalQtyDisplay');
+  if (!tb) return;
+
+  if (window.mutasiCart.length === 0) {
+    tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada barang. Scan atau cari barang dari Unit Asal.</td></tr>';
+    if (elTotal) elTotal.innerText = '0 Pcs';
+    return;
+  }
+
+  var totalQty = 0;
+  tb.innerHTML = window.mutasiCart.map((it, idx) => {
+    totalQty += Number(it.qty);
+    return `<tr class="hover:bg-slate-50">
+      <td class="py-2.5 px-3"><div class="font-black text-slate-800">${it.nama}</div><div class="text-[10px] font-mono text-slate-500">${it.barcode || '-'}</div></td>
+      <td class="py-2.5 px-2 text-center font-bold text-slate-500">${it.stok_asal}</td>
+      <td class="py-2.5 px-2 text-center">
+        <input type="number" min="1" max="${it.stok_asal}" value="${it.qty}" onchange="ubahQtyMutasi(${idx}, this.value)"
+          class="w-16 p-1.5 bg-indigo-50 border border-indigo-200 rounded-lg text-center font-black text-indigo-800">
+      </td>
+      <td class="py-2.5 px-2 text-center font-bold text-slate-600">${it.stok_asal - it.qty}</td>
+      <td class="py-2.5 px-2 text-center">
+        <button type="button" onclick="hapusItemMutasi(${idx})" class="text-rose-500 hover:text-rose-700 p-1"><i class="fa-solid fa-trash-can"></i></button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  if (elTotal) elTotal.innerText = totalQty + ' Pcs';
+}
+
+async function kirimMutasiStok() {
+  var unitAsal = document.getElementById('mutasiUnitAsal').value;
+  var unitTujuan = document.getElementById('mutasiUnitTujuan').value;
+  var tanggal = document.getElementById('mutasiTanggal').value;
+  var catatan = document.getElementById('mutasiCatatan').value.trim();
+
+  if (unitAsal === unitTujuan) return showToast('Unit Asal dan Unit Tujuan tidak boleh sama!', 'error');
+  if (window.mutasiCart.length === 0) return showToast('Daftar barang mutasi masih kosong!', 'error');
+
+  if (!confirm(`Kirim ${window.mutasiCart.length} jenis barang dari ${unitAsal} ke ${unitTujuan}?\nStok di ${unitAsal} akan langsung dikurangi.`)) return;
+
+  var noMutasi = 'MUT-' + Date.now().toString().slice(-6);
+  var totalQty = window.mutasiCart.reduce((s, x) => s + Number(x.qty), 0);
+
+  showLoading('Memproses pengiriman & memotong stok ' + unitAsal + '...');
+  try {
+    // 1. Potong stok unit asal & catat Kartu Stok (MUTASI KELUAR)
+    for (var it of window.mutasiCart) {
+      var stokBaruAsal = Math.max(0, Number(it.stok_asal) - Number(it.qty));
+      const { error: errUpd } = await supaClient
+        .from('master_barang')
+        .update({ qty: stokBaruAsal })
+        .eq('id', it.id);
+      if (errUpd) throw errUpd;
+
+      if (typeof catatKartuStok === 'function') {
+        await catatKartuStok({
+          unit_toko: unitAsal,
+          barcode: it.barcode,
+          nama_barang: it.nama,
+          jenis_mutasi: 'MUTASI KELUAR',
+          qty_perubahan: -Number(it.qty),
+          stok_akhir: stokBaruAsal,
+          referensi: noMutasi + ' → ' + unitTujuan
+        });
+      }
+    }
+
+    // 2. Simpan dokumen Surat Jalan Mutasi
+    const { error: errIns } = await supaClient.from('mutasi_stok').insert([{
+      no_mutasi: noMutasi,
+      tanggal: tanggal,
+      unit_asal: unitAsal,
+      unit_tujuan: unitTujuan,
+      status: 'Dikirim',
+      total_qty: totalQty,
+      items: window.mutasiCart,
+      catatan: catatan,
+      petugas_kirim: currentUser ? currentUser.nama : 'Admin'
+    }]);
+    if (errIns) throw errIns;
+
+    hideLoading();
+    showToast('Surat Jalan ' + noMutasi + ' berhasil dikirim ke ' + unitTujuan + '!', 'success');
+    kosongkanCartMutasi(true);
+    document.getElementById('mutasiCatatan').value = '';
+    window.isMasterLoaded = false;
+    switchMutasiSubTab('riwayat');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal kirim mutasi: ' + err.message, 'error');
+  }
+}
+
+async function loadRiwayatMutasi() {
+  var tb = document.getElementById('mutasiHistoryTableBody');
+  if (!tb) return;
+  var filterStatus = document.getElementById('mutasiFilterStatus') ? document.getElementById('mutasiFilterStatus').value : 'ALL';
+
+  tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-indigo-500 font-bold"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Memuat riwayat mutasi...</td></tr>';
+  try {
+    let q = supaClient.from('mutasi_stok').select('*').order('created_at', { ascending: false }).limit(80);
+    if (filterStatus !== 'ALL') q = q.eq('status', filterStatus);
+
+    const { data, error } = await q;
+    if (error) throw error;
+    window.cachedMutasiList = data || [];
+
+    if (window.cachedMutasiList.length === 0) {
+      tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada data mutasi stok.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = window.cachedMutasiList.map(m => {
+      var isDikirim = m.status === 'Dikirim';
+      var badge = isDikirim
+        ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🚚 Dikirim</span>'
+        : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>';
+
+      var btnTerima = isDikirim
+        ? `<button type="button" onclick="terimaBarangMutasi('${m.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-xs active:scale-95 transition">Terima Barang</button>`
+        : `<span class="text-[10px] text-slate-400 font-bold">${m.petugas_terima || '-'}</span>`;
+
+      return `<tr class="hover:bg-slate-50">
+        <td class="py-3 px-3"><div class="font-mono font-black text-indigo-700">${m.no_mutasi}</div><div class="text-[10px] text-slate-400">${m.tanggal}</div></td>
+        <td class="py-3 px-3 font-bold text-slate-700">${m.unit_asal} <i class="fa-solid fa-arrow-right text-slate-400 mx-1"></i> <span class="text-emerald-700">${m.unit_tujuan}</span></td>
+        <td class="py-3 px-3 text-center font-black text-slate-800">${m.total_qty} Pcs <span class="text-[10px] text-slate-400 font-normal">(${(m.items || []).length} item)</span></td>
+        <td class="py-3 px-3 text-slate-600 text-[11px]">${m.catatan || '-'}<div class="text-[9px] text-slate-400">Kirim: ${m.petugas_kirim || '-'}</div></td>
+        <td class="py-3 px-3 text-center">${badge}</td>
+        <td class="py-3 px-3 text-center">${btnTerima}</td>
+      </tr>`;
+    }).join('');
+  } catch (err) {
+    tb.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">Gagal memuat: ' + err.message + '</td></tr>';
+  }
+}
+
+async function terimaBarangMutasi(mutasiId) {
+  var m = window.cachedMutasiList.find(x => x.id === mutasiId);
+  if (!m) return;
+  if (!confirm(`Konfirmasi penerimaan ${m.no_mutasi} (${m.total_qty} Pcs) di ${m.unit_tujuan}?\nStok di Master Barang ${m.unit_tujuan} akan otomatis bertambah.`)) return;
+
+  showLoading('Menambahkan stok ke ' + m.unit_tujuan + '...');
+  try {
+    for (var it of (m.items || [])) {
+      // Cek apakah barang sudah ada di unit tujuan
+      let findQ = supaClient.from('master_barang').select('*').eq('im', m.unit_tujuan);
+      if (it.barcode) findQ = findQ.eq('barcode', it.barcode);
+      else findQ = findQ.eq('nama', it.nama);
+
+      const { data: existingList } = await findQ.limit(1);
+      var stokAkhirTujuan = Number(it.qty);
+
+      if (existingList && existingList.length > 0) {
+        var target = existingList[0];
+        stokAkhirTujuan = (Number(target.qty) || 0) + Number(it.qty);
+        const { error: errUpd } = await supaClient.from('master_barang').update({ qty: stokAkhirTujuan }).eq('id', target.id);
+        if (errUpd) throw errUpd;
+      } else {
+        // Jika barang belum ada di unit tujuan, otomatis buat baru di Master Barang tujuan
+        const { error: errInsBrg } = await supaClient.from('master_barang').insert([{
+          barcode: it.barcode || '',
+          nama: it.nama,
+          kategori: it.kategori || 'Lainnya',
+          im: m.unit_tujuan,
+          qty: stokAkhirTujuan,
+          harga_beli: Number(it.harga_beli) || 0,
+          harga_jual: Number(it.harga_jual) || 0,
+          supplier: it.supplier || ''
+        }]);
+        if (errInsBrg) throw errInsBrg;
+      }
+
+      if (typeof catatKartuStok === 'function') {
+        await catatKartuStok({
+          unit_toko: m.unit_tujuan,
+          barcode: it.barcode,
+          nama_barang: it.nama,
+          jenis_mutasi: 'MUTASI MASUK',
+          qty_perubahan: Number(it.qty),
+          stok_akhir: stokAkhirTujuan,
+          referensi: m.no_mutasi + ' ← ' + m.unit_asal
+        });
+      }
+    }
+
+    const { error: errDone } = await supaClient
+      .from('mutasi_stok')
+      .update({
+        status: 'Diterima',
+        petugas_terima: currentUser ? currentUser.nama : 'Staf',
+        waktu_terima: new Date().toISOString()
+      })
+      .eq('id', m.id);
+    if (errDone) throw errDone;
+
+    hideLoading();
+    showToast('Barang berhasil diterima & stok ' + m.unit_tujuan + ' bertambah!', 'success');
+    window.isMasterLoaded = false;
+    loadRiwayatMutasi();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menerima barang: ' + err.message, 'error');
+  }
+}

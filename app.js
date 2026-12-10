@@ -398,6 +398,12 @@
           btmBeli.style.display = bolehBeli ? 'flex' : 'none';
         }
 
+        var btmMutasi = document.getElementById('btnNavBtmMutasi');
+        if (btmMutasi) {
+          var bolehMutasi = roleLower.includes('gudang') || isAdmin || isKepalaAdmin;
+          btmMutasi.style.display = bolehMutasi ? 'flex' : 'none';
+        }
+
         var btmKeu = document.getElementById('btnNavBtmKeuangan');
         if (btmKeu) {
           var isKeuRole = roleLower.includes('keuangan');
@@ -683,6 +689,7 @@
         else if (tabId === 'pos-kasir') initPosTab();
         else if (tabId === 'pembelian-gudang') initPembelianTab();
         else if (tabId === 'keuangan-retail') initKeuanganTab();
+        else if (tabId === 'mutasi-stok') initMutasiTab();
       }
 
       function refreshTab() {

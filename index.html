@@ -1157,6 +1157,7 @@
                 <select id="filterItemIM" onchange="filterAndRenderMasterBarang()"
                   class="w-full p-2.5 bg-white border rounded-xl text-[11px] sm:text-xs font-bold text-slate-700">
                   <option value="ALL">Semua Toko</option>
+                  <option value="Gudang Pusat">Gudang Pusat (DC)</option>
                   <option value="Banin">Khusus Banin</option>
                   <option value="Banat">Khusus Banat</option>
                 </select>
@@ -3620,6 +3621,7 @@
                   <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Toko *</label>
                   <select id="beliUnitToko" onchange="kosongkanDaftarBeli(true)"
                     class="w-full p-2.5 bg-slate-50 border rounded-xl font-black text-slate-800">
+                    <option value="Gudang Pusat">Gudang Pusat (DC)</option>
                     <option value="Banin">Islam Mart Banin</option>
                     <option value="Banat">Islam Mart Banat</option>
                   </select>
@@ -3720,6 +3722,7 @@
                 <select id="beliFilterUnit" onchange="loadRiwayatPembelian()"
                   class="px-3 py-2 bg-slate-50 border rounded-xl text-xs font-bold text-slate-700">
                   <option value="ALL">Semua Unit</option>
+                  <option value="Gudang Pusat">Gudang Pusat (DC)</option>
                   <option value="Banin">Khusus Banin</option>
                   <option value="Banat">Khusus Banat</option>
                 </select>
@@ -3996,6 +3999,133 @@
 
         </section>       
 
+        <!-- ========================================================================= -->
+        <!-- TAB: GUDANG PUSAT (DC) & MUTASI STOK ANTAR-UNIT                           -->
+        <!-- ========================================================================= -->
+        <section id="tab-mutasi-stok" style="display: none;" class="space-y-4">
+          <div class="max-w-xl mx-auto grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <button type="button" id="btnMutasiSubKirim" onclick="switchMutasiSubTab('kirim')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-sm">
+              <i class="fa-solid fa-truck-fast"></i> <span>1. Kirim / Mutasi</span>
+            </button>
+            <button type="button" id="btnMutasiSubRiwayat" onclick="switchMutasiSubTab('riwayat')"
+              class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50">
+              <i class="fa-solid fa-box-open"></i> <span>2. Terima & Riwayat</span>
+            </button>
+          </div>
+
+          <!-- SUB-TAB 1: KIRIM MUTASI -->
+          <div id="mutasiSubTabKirim" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="border-b pb-3">
+              <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-arrows-left-right-to-line text-indigo-600"></i> Transfer / Mutasi Stok Antar-Unit
+              </h2>
+              <p class="text-[11px] text-slate-500">Kirim stok dari Gudang Pusat (DC) ke toko cabang atau antar-cabang.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div>
+                <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Asal *</label>
+                <select id="mutasiUnitAsal" onchange="kosongkanCartMutasi(true)" class="w-full p-2.5 bg-slate-50 border rounded-xl font-black text-slate-800">
+                  <option value="Gudang Pusat">Gudang Pusat (DC)</option>
+                  <option value="Banin">Islam Mart Banin</option>
+                  <option value="Banat">Islam Mart Banat</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Tujuan *</label>
+                <select id="mutasiUnitTujuan" class="w-full p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl font-black text-emerald-900">
+                  <option value="Banin">Islam Mart Banin</option>
+                  <option value="Banat">Islam Mart Banat</option>
+                  <option value="Kantin Daycare">Kantin Daycare</option>
+                  <option value="Gudang Pusat">Gudang Pusat (DC)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal *</label>
+                <input type="date" id="mutasiTanggal" class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-800">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Catatan / Supir</label>
+                <input type="text" id="mutasiCatatan" placeholder="Contoh: Kirim rutin pagi..." class="w-full p-2.5 bg-slate-50 border rounded-xl font-semibold">
+              </div>
+            </div>
+
+            <div class="pt-2 border-t">
+              <label class="block font-bold text-slate-700 uppercase text-[10px] mb-1.5">Scan Barcode / Cari Barang di Unit Asal (Enter)</label>
+              <input type="text" id="mutasiScanInput" onkeypress="cariBarangMutasi(event)" placeholder="Scan barcode atau ketik nama barang lalu Enter..."
+                class="w-full px-4 py-3 bg-indigo-50/50 border-2 border-indigo-200 rounded-2xl text-xs sm:text-sm font-bold text-slate-800 outline-none focus:bg-white focus:border-indigo-500">
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200">
+              <table class="w-full text-left text-xs min-w-[520px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3">Barang & Barcode</th>
+                    <th class="py-2.5 px-2 text-center w-20">Stok Asal</th>
+                    <th class="py-2.5 px-2 text-center w-24">Qty Kirim</th>
+                    <th class="py-2.5 px-2 text-center w-20">Sisa</th>
+                    <th class="py-2.5 px-2 text-center w-10"></th>
+                  </tr>
+                </thead>
+                <tbody id="mutasiCartTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t">
+              <div>
+                <span class="text-[10px] font-bold text-slate-500 uppercase">Total Kirim:</span>
+                <h3 id="mutasiTotalQtyDisplay" class="text-xl font-black text-indigo-700">0 Pcs</h3>
+              </div>
+              <button type="button" onclick="kirimMutasiStok()"
+                class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-lg active:scale-95 transition flex items-center gap-2">
+                <i class="fa-solid fa-paper-plane"></i> KIRIM SURAT JALAN
+              </button>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 2: TERIMA & RIWAYAT MUTASI -->
+          <div id="mutasiSubTabRiwayat" style="display: none;" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <h2 class="text-sm sm:text-base font-black text-slate-800">Riwayat & Penerimaan Mutasi</h2>
+              <div class="flex gap-2">
+                <select id="mutasiFilterStatus" onchange="loadRiwayatMutasi()" class="px-3 py-2 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="ALL">Semua Status</option>
+                  <option value="Dikirim">Menunggu Diterima</option>
+                  <option value="Diterima">Sudah Diterima</option>
+                </select>
+                <button type="button" onclick="loadRiwayatMutasi()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold"><i class="fa-solid fa-rotate"></i></button>
+              </div>
+            </div>
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[640px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3">No. Mutasi</th>
+                    <th class="py-2.5 px-3">Rute Transfer</th>
+                    <th class="py-2.5 px-3 text-center">Jumlah</th>
+                    <th class="py-2.5 px-3">Catatan</th>
+                    <th class="py-2.5 px-3 text-center">Status</th>
+                    <th class="py-2.5 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="mutasiHistoryTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- MODAL PILIH BARANG GANDA MUTASI -->
+          <div id="mutasiPilihBarangModal" style="display: none;" class="fixed inset-0 bg-slate-900/80 z-[80] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[80vh]">
+              <div class="p-4 border-b flex justify-between items-center bg-indigo-50 rounded-t-3xl">
+                <h3 class="font-black text-indigo-900 text-sm">Pilih Barang Mutasi:</h3>
+                <button onclick="document.getElementById('mutasiPilihBarangModal').style.display='none'" class="text-rose-500 font-bold text-xs">Batal</button>
+              </div>
+              <div id="mutasiPilihBarangList" class="p-4 overflow-y-auto custom-scrollbar space-y-2"></div>
+            </div>
+          </div>
+        </section>
+
       </div>
     </main>
 
@@ -4050,6 +4180,12 @@
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
               <i class="fa-solid fa-gauge-high text-[13px] sm:text-xl"></i>
               <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Beranda</span>
+            </button>
+
+            <button id="btnNavBtmMutasi" onclick="switchTab('mutasi-stok')" style="display: none;"
+              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-indigo-600 focus:text-indigo-600 transition-colors">
+              <i class="fa-solid fa-arrows-left-right-to-line text-[13px] sm:text-xl"></i>
+              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Mutasi DC</span>
             </button>
 
             <button id="btnNavBtmPO" onclick="switchTab('order-create')"
@@ -4753,6 +4889,7 @@
               <label class="block font-bold text-slate-700 uppercase mb-1">Unit Toko *</label>
               <select id="itemFormIM" required
                 class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-700">
+                <option value="Gudang Pusat">Gudang Pusat (DC)</option>
                 <option value="Banin">Islam Mart Banin</option>
                 <option value="Banat">Islam Mart Banat</option>
               </select>
@@ -5479,6 +5616,7 @@
     <script src="pos.js"></script>
     <script src="pembelian.js"></script>
     <script src="keuangan.js"></script>
+    <script src="mutasi.js"></script>
       
 
      
