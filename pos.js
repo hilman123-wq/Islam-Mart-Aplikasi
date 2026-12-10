@@ -579,3 +579,135 @@ document.addEventListener('keydown', (e) => {
     if (bayar) { bayar.focus(); bayar.select(); }
   }
 });
+
+// =========================================================================
+// KASIR PRO: TUNDA STRUK (HOLD), PIN SUPERVISOR, & ANTREAN OFFLINE
+// =========================================================================
+const POS_SUPERVISOR_PIN = '123456'; // Ubah PIN Supervisor di sini
+
+function getHeldTransactions() {
+  try { return JSON.parse(localStorage.getItem('ISLAMMART_POS_HOLD') || '[]'); } catch (e) { return []; }
+}
+
+function updateHoldBadgePOS() {
+  var el = document.getElementById('posHoldCount');
+  if (el) el.innerText = getHeldTransactions().length;
+}
+
+function tundaTransaksiPOS() {
+  if (!window.posMainCart || window.posMainCart.length === 0) {
+    return showToast('Keranjang kosong, tidak ada yang ditunda.', 'info');
+  }
+  var label = prompt('Catatan penundaan (contoh: Santri ambil sabun dulu):', 'Antrean Tunda');
+  if (label === null) return;
+
+  var list = getHeldTransactions();
+  list.push({
+    id: 'HOLD-' + Date.now().toString().slice(-4),
+    waktu: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    label: label || 'Tanpa Catatan',
+    cart: JSON.parse(JSON.stringify(window.posMainCart))
+  });
+  localStorage.setItem('ISLAMMART_POS_HOLD', JSON.stringify(list));
+
+  window.posMainCart = [];
+  if (typeof renderPosCart === 'function') renderPosCart();
+  updateHoldBadgePOS();
+  showToast('Transaksi ditunda! Silakan layani pembeli berikutnya.', 'success');
+}
+
+function bukaDaftarTundaPOS() {
+  var list = getHeldTransactions();
+  if (list.length === 0) return showToast('Tidak ada transaksi yang ditunda.', 'info');
+
+  var pilihan = list.map((h, i) => `${i + 1}. [${h.waktu}] ${h.label} (${h.cart.length} item)`).join('\n');
+  var idxStr = prompt('Pilih nomor transaksi yang ingin dipanggil kembali:\n\n' + pilihan, '1');
+  if (!idxStr) return;
+
+  var idx = parseInt(idxStr, 10) - 1;
+  if (isNaN(idx) || !list[idx]) return showToast('Nomor tidak valid!', 'error');
+
+  window.posMainCart = list[idx].cart;
+  list.splice(idx, 1);
+  localStorage.setItem('ISLAMMART_POS_HOLD', JSON.stringify(list));
+
+  if (typeof renderPosCart === 'function') renderPosCart();
+  updateHoldBadgePOS();
+  showToast('Keranjang berhasil dipanggil kembali!', 'success');
+}
+
+// Proteksi Void / Hapus Transaksi dengan PIN Supervisor
+async function voidTransaksiDenganPIN(trxId, noStruk) {
+  var pin = prompt('Masukkan PIN Supervisor untuk membatalkan struk ' + noStruk + ':');
+  if (pin === null) return;
+  if (pin !== POS_SUPERVISOR_PIN) {
+    return showToast('PIN Supervisor salah! Pembatalan ditolak.', 'error');
+  }
+
+  showLoading('Membatalkan transaksi...');
+  try {
+    const { error } = await supaClient.from('pos_transactions').update({ status: 'VOID' }).eq('id', trxId);
+    hideLoading();
+    if (error) throw error;
+    if (typeof recordSystemLog === 'function') {
+      recordSystemLog('VOID POS', 'Membatalkan struk ' + noStruk + ' dengan PIN Supervisor');
+    }
+    showToast('Struk ' + noStruk + ' berhasil di-VOID!', 'success');
+    if (typeof bukaRiwayatShiftPOS === 'function') bukaRiwayatShiftPOS();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal VOID: ' + err.message, 'error');
+  }
+}
+
+// Antrean Offline POS (Otomatis simpan lokal jika internet putus)
+function getOfflinePosQueue() {
+  try { return JSON.parse(localStorage.getItem('ISLAMMART_POS_OFFLINE') || '[]'); } catch (e) { return []; }
+}
+
+function updateOfflineBadgePOS() {
+  var q = getOfflinePosQueue();
+  var btn = document.getElementById('btnPosOfflineSync');
+  var cnt = document.getElementById('posOfflineCount');
+  if (cnt) cnt.innerText = q.length;
+  if (btn) btn.style.display = q.length > 0 ? 'flex' : 'none';
+}
+
+function simpanKeAntreanOfflinePOS(payloadTransaksi) {
+  var q = getOfflinePosQueue();
+  q.push(payloadTransaksi);
+  localStorage.setItem('ISLAMMART_POS_OFFLINE', JSON.stringify(q));
+  updateOfflineBadgePOS();
+  showToast('Internet putus! Transaksi disimpan di Antrean Offline (' + q.length + ').', 'info');
+}
+
+async function syncAntreanOfflinePOS() {
+  var q = getOfflinePosQueue();
+  if (q.length === 0) return showToast('Tidak ada antrean offline.', 'info');
+  if (!navigator.onLine) return showToast('Masih offline! Cek koneksi Wi-Fi dulu.', 'error');
+
+  showLoading('Menyinkronkan ' + q.length + ' transaksi offline...');
+  var gagal = [];
+  for (var trx of q) {
+    try {
+      const { error } = await supaClient.from('pos_transactions').insert([trx]);
+      if (error) throw error;
+    } catch (e) {
+      gagal.push(trx);
+    }
+  }
+  localStorage.setItem('ISLAMMART_POS_OFFLINE', JSON.stringify(gagal));
+  hideLoading();
+  updateOfflineBadgePOS();
+
+  if (gagal.length === 0) showToast('Semua transaksi offline berhasil disinkronkan!', 'success');
+  else showToast(gagal.length + ' transaksi gagal disinkronkan, coba lagi nanti.', 'error');
+}
+
+window.addEventListener('online', function () {
+  if (getOfflinePosQueue().length > 0) syncAntreanOfflinePOS();
+});
+document.addEventListener('DOMContentLoaded', function () {
+  updateHoldBadgePOS();
+  updateOfflineBadgePOS();
+});
