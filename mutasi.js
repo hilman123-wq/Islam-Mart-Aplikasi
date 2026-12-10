@@ -4,11 +4,41 @@
 window.mutasiCart = [];
 window.cachedMutasiList = [];
 
+function getMutasiUserScope() {
+  var roleStr = String(currentUser ? currentUser.role : '').toLowerCase();
+  var imStr = String(currentUser ? currentUser.im : '').toLowerCase();
+  var isAdmin = (typeof isUserAdmin === 'function' && isUserAdmin(currentUser)) || roleStr.includes('kepala administrasi');
+  var isDC = roleStr.includes('gudang pusat') || imStr.includes('gudang pusat');
+  var unitCabang = imStr.includes('banat') ? 'Banat' : (imStr.includes('daycare') ? 'Kantin Daycare' : 'Banin');
+  return { isAdmin, isDC, unitCabang };
+}
+
 function initMutasiTab() {
   var tglEl = document.getElementById('mutasiTanggal');
   if (tglEl && !tglEl.value) tglEl.value = new Date().toISOString().split('T')[0];
-  renderMutasiCart();
-  loadRiwayatMutasi();
+
+  var scope = getMutasiUserScope();
+  var btnKirim = document.getElementById('btnMutasiSubKirim');
+  var selAsal = document.getElementById('mutasiUnitAsal');
+
+  if (!scope.isAdmin && !scope.isDC) {
+    // Gudang Banin / Banat: Sembunyikan tab Kirim, langsung buka tab Terima Barang
+    if (btnKirim) btnKirim.style.display = 'none';
+    switchMutasiSubTab('riwayat');
+  } else {
+    // Gudang Pusat (DC) & Admin: Bisa Kirim Surat Jalan
+    if (btnKirim) btnKirim.style.display = 'flex';
+    if (selAsal) {
+      if (scope.isDC && !scope.isAdmin) {
+        selAsal.value = 'Gudang Pusat';
+        selAsal.disabled = true;
+      } else {
+        selAsal.disabled = false;
+      }
+    }
+    renderMutasiCart();
+    loadRiwayatMutasi();
+  }
 }
 
 function switchMutasiSubTab(mode) {
@@ -238,11 +268,17 @@ async function loadRiwayatMutasi() {
   var tb = document.getElementById('mutasiHistoryTableBody');
   if (!tb) return;
   var filterStatus = document.getElementById('mutasiFilterStatus') ? document.getElementById('mutasiFilterStatus').value : 'ALL';
+  var scope = getMutasiUserScope();
 
   tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-indigo-500 font-bold"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Memuat riwayat mutasi...</td></tr>';
   try {
     let q = supaClient.from('mutasi_stok').select('*').order('created_at', { ascending: false }).limit(80);
     if (filterStatus !== 'ALL') q = q.eq('status', filterStatus);
+
+    // Khusus Gudang Cabang (Banin/Banat): Hanya tampilkan kiriman untuk unitnya sendiri
+    if (!scope.isAdmin && !scope.isDC) {
+      q = q.eq('unit_tujuan', scope.unitCabang);
+    }
 
     const { data, error } = await q;
     if (error) throw error;
@@ -259,8 +295,12 @@ async function loadRiwayatMutasi() {
         ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🚚 Dikirim</span>'
         : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>';
 
+      // Tombol Terima hanya untuk Cabang tujuan atau Admin (DC hanya memantau)
+      var bolehTerima = scope.isAdmin || (!scope.isDC && m.unit_tujuan === scope.unitCabang);
       var btnTerima = isDikirim
-        ? `<button type="button" onclick="terimaBarangMutasi('${m.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-xs active:scale-95 transition">Terima Barang</button>`
+        ? (bolehTerima
+            ? `<button type="button" onclick="terimaBarangMutasi('${m.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-xs active:scale-95 transition">Terima Barang</button>`
+            : `<span class="text-[10px] text-amber-700 font-bold italic">Menunggu Cabang</span>`)
         : `<span class="text-[10px] text-slate-400 font-bold">${m.petugas_terima || '-'}</span>`;
 
       return `<tr class="hover:bg-slate-50">

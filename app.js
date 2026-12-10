@@ -392,9 +392,11 @@
           btmPOS.style.display = bolehPOS ? 'flex' : 'none';
         }
 
+        var isGudangPusat = roleLower.includes('gudang pusat') || String(currentUser.im || '').toLowerCase().includes('gudang pusat');
+
         var btmBeli = document.getElementById('btnNavBtmPembelian');
         if (btmBeli) {
-          var bolehBeli = roleLower.includes('gudang');
+          var bolehBeli = isGudangPusat || isAdmin || isKepalaAdmin;
           btmBeli.style.display = bolehBeli ? 'flex' : 'none';
         }
 
@@ -629,8 +631,8 @@
           showToast('Menu Pengingat WA khusus untuk Kepala Toko dan Gudang!', 'error'); tabId = 'dashboard';
         } else if (tabId === 'system-logs' && !isAdmin && !isGudang) {
           showToast('Menu CCTV khusus Admin & Gudang!', 'error'); tabId = 'dashboard';
-        } else if (tabId === 'pembelian-gudang' && !isGudang) {
-          showToast('Menu Pembelian khusus untuk divisi Gudang!', 'error'); tabId = 'dashboard';
+        } else if (tabId === 'pembelian-gudang' && !isAdmin && !roleStr.includes('gudang pusat') && !String(currentUser.im || '').toLowerCase().includes('gudang pusat')) {
+          showToast('Menu Pembelian khusus untuk Gudang Pusat (DC)!', 'error'); tabId = 'dashboard';
         } else if (tabId === 'keuangan-retail' && !roleStr.includes('keuangan') && unameStr !== 'admin' && !isKepalaAdmin) {
           showToast('Menu Keuangan khusus untuk bagian Keuangan!', 'error'); tabId = 'dashboard';
         }
