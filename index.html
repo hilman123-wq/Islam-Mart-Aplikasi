@@ -503,40 +503,121 @@
             </button>
           </div>
 
-          <!-- KARTU STATISTIK (ANGKA METRIK UTAMA) -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-center">
-              <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Total PO (Bulan Ini)
-              </p>
-              <h3 id="statTotalPO" class="text-xl sm:text-2xl font-black text-teal-600">0</h3>
+          <!-- 1. KARTU KPI MODERN (4 METRIK UTAMA) -->
+          <div id="dashboardKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            
+            <!-- KPI 1: OMZET POS -->
+            <div id="cardKpiOmzet" onclick="switchTab('pos-kasir')"
+              class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm hover:border-emerald-400 hover:shadow-md transition cursor-pointer flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Omzet POS Hari Ini</p>
+                <h3 id="statPosToday" class="text-lg sm:text-2xl font-black text-emerald-700 mt-1 truncate">Rp 0</h3>
+                <p id="statPosMonth" class="text-[10px] font-bold text-slate-500 mt-1 truncate">Bulan ini: Rp 0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-cash-register"></i>
+              </div>
             </div>
-            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-center">
-              <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Pengeluaran PO</p>
-              <h3 id="statTotalRp" class="text-lg sm:text-xl font-black text-rose-600 truncate">Rp 0</h3>
+
+            <!-- KPI 2: STOK KRITIS -->
+            <div id="cardKpiStok" onclick="switchTab('master-barang')"
+              class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm hover:border-amber-400 hover:shadow-md transition cursor-pointer flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Stok Kritis (≤ 5)</p>
+                <h3 id="statStokKritis" class="text-lg sm:text-2xl font-black text-amber-600 mt-1">0</h3>
+                <p class="text-[10px] font-bold text-slate-500 mt-1 truncate">Perlu segera restock</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-boxes-stacked"></i>
+              </div>
             </div>
-            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-center">
-              <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Disiplin IM Banin</p>
-              <h3 id="statKinerjaBanin" class="text-xl sm:text-2xl font-black text-emerald-600">0%</h3>
+
+            <!-- KPI 3: DISIPLIN BANIN -->
+            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Disiplin IM Banin</p>
+                <h3 id="statKinerjaBanin" class="text-lg sm:text-2xl font-black text-teal-600 mt-1">0%</h3>
+                <p id="subCountBanin" class="text-[10px] font-bold text-slate-400 mt-1 truncate">0 laporan aktif</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-user-check"></i>
+              </div>
             </div>
-            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-center">
-              <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Disiplin IM Banat</p>
-              <h3 id="statKinerjaBanat" class="text-xl sm:text-2xl font-black text-emerald-600">0%</h3>
+
+            <!-- KPI 4: DISIPLIN BANAT -->
+            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Disiplin IM Banat</p>
+                <h3 id="statKinerjaBanat" class="text-lg sm:text-2xl font-black text-rose-600 mt-1">0%</h3>
+                <p id="subCountBanat" class="text-[10px] font-bold text-slate-400 mt-1 truncate">0 laporan aktif</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-user-check"></i>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- 2. BARIS PERINGATAN CEPAT (ACTIONABLE ALERTS) -->
+          <div id="dashboardQuickAlerts" style="display: none;" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div id="alertBoxSetoran" style="display: none;" onclick="switchTab('keuangan-retail')"
+              class="p-3.5 rounded-2xl bg-purple-50 border border-purple-200 hover:border-purple-400 cursor-pointer flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center text-sm shrink-0">
+                  <i class="fa-solid fa-vault"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-xs font-black text-purple-900 truncate"><span id="alertSetoranCount">0</span> Setoran Menunggu</p>
+                  <p class="text-[10px] text-purple-700 truncate">Klik untuk verifikasi shift kasir</p>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-purple-400 text-xs"></i>
+            </div>
+
+            <div id="alertBoxHutang" style="display: none;" onclick="switchTab('pembelian-gudang')"
+              class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 hover:border-rose-400 cursor-pointer flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center text-sm shrink-0">
+                  <i class="fa-solid fa-file-invoice-dollar"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-xs font-black text-rose-900 truncate"><span id="alertHutangCount">0</span> Faktur Belum Lunas</p>
+                  <p class="text-[10px] text-rose-700 truncate">Cek jatuh tempo hutang supplier</p>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-rose-400 text-xs"></i>
+            </div>
+
+            <div id="alertBoxStok" style="display: none;" onclick="switchTab('master-barang')"
+              class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 hover:border-amber-400 cursor-pointer flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center text-sm shrink-0">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-xs font-black text-amber-900 truncate"><span id="alertStokCount">0</span> Barang Stok Kritis</p>
+                  <p class="text-[10px] text-amber-700 truncate">Stok ≤ 5 pcs, segera buat PO</p>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-amber-400 text-xs"></i>
             </div>
           </div>
 
-          <!-- GRAFIK VISUAL (CHART.JS) -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-            <div class="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm">
-              <h3 class="text-xs sm:text-sm font-black text-slate-800 mb-4 uppercase tracking-wider"><i
-                  class="fa-solid fa-chart-line text-teal-500 mr-1.5"></i> Grafik Pengeluaran PO (7 Hari)</h3>
-              <div class="relative h-48 sm:h-64 w-full">
+          <!-- 3. GRAFIK VISUAL (OMZET POS & DISIPLIN CEKLIS) -->
+          <div id="dashboardChartsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div id="cardChartPos" class="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm">
+              <h3 id="posChartTitle" class="text-xs sm:text-sm font-black text-slate-800 mb-4 uppercase tracking-wider flex items-center justify-between gap-2">
+                <span><i class="fa-solid fa-chart-column text-emerald-500 mr-1.5"></i> Grafik Omzet POS</span>
+              </h3>
+              <div class="relative h-52 sm:h-64 w-full">
                 <canvas id="poChartCanvas"></canvas>
               </div>
             </div>
             <div class="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm">
-              <h3 class="text-xs sm:text-sm font-black text-slate-800 mb-4 uppercase tracking-wider"><i
-                  class="fa-solid fa-chart-pie text-emerald-500 mr-1.5"></i> Rata-Rata Disiplin Ceklis (7 Hari)</h3>
-              <div class="relative h-48 sm:h-64 w-full">
+              <h3 id="ceklisChartTitle" class="text-xs sm:text-sm font-black text-slate-800 mb-4 uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
+                <span><i class="fa-solid fa-chart-line text-emerald-500 mr-1.5"></i> Rata-Rata Disiplin Ceklis</span>
+              </h3>
+              <div class="relative h-52 sm:h-64 w-full">
                 <canvas id="ceklisChartCanvas"></canvas>
               </div>
             </div>

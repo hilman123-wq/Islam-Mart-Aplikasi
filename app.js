@@ -768,6 +768,13 @@
         loadDashboard();
       }
 
+      function formatRpRingkas(num) {
+        var n = Number(num) || 0;
+        if (n >= 1000000) return 'Rp ' + (n / 1000000).toFixed(1) + ' Jt';
+        if (n >= 100000) return 'Rp ' + Math.round(n / 1000) + ' Rb';
+        return 'Rp ' + n.toLocaleString('id-ID');
+      }
+
       async function loadDashboard() {
         if (!currentUser) return;
         try {
@@ -777,70 +784,68 @@
           var dd = String(today.getDate()).padStart(2, '0');
           var todayStr = yyyy + '-' + mm + '-' + dd;
 
-          // Otomatis bersihkan hanya foto bukti yang sudah lewat 30 hari (data nota tetap aman)
+          // Bersihkan foto bukti > 30 hari di latar belakang
           var batas30Hari = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
           supaClient.from('orders').update({ bukti_foto: null }).not('bukti_foto', 'is', null).lt('tanggal', batas30Hari).then(() => { });
 
-          // 1. Status pengisian form user hari ini
-          const { data: clToday } = await supaClient.from('checklists').select('id').eq('tanggal', todayStr).eq('username', currentUser.username);
-          var hasFilled = clToday && clToday.length > 0;
-
-          // 2. Tarik seluruh data orderan & ceklis dari Tanggal 1 bulan ini
           var curMonth = yyyy + '-' + mm;
           var lastDay = new Date(yyyy, Number(mm), 0).getDate();
           var startDate = curMonth + '-01';
           var endDate = curMonth + '-' + String(lastDay).padStart(2, '0');
 
-          const { data: orders } = await supaClient
-            .from('orders')
-            .select('no_po, tanggal, estimasi_total')
-            .gte('tanggal', startDate)
-            .lte('tanggal', endDate);
+          // Tarik semua data dashboard secara paralel & hemat kolom
+          const [resClToday, resChecks, resPos, resSetoran, resHutang, resStokKritis] = await Promise.all([
+            supaClient.from('checklists').select('id').eq('tanggal', todayStr).eq('username', currentUser.username).limit(1),
+            supaClient.from('checklists').select('created_at, tanggal, divisi, username, im, nilai_akhir, predikat, checklist_detail').gte('tanggal', startDate).lte('tanggal', endDate).order('created_at', { ascending: true }),
+            supaClient.from('pos_transactions').select('created_at, unit_toko, total_bayar').eq('status', 'SELESAI').gte('created_at', startDate + 'T00:00:00').lte('created_at', endDate + 'T23:59:59'),
+            supaClient.from('pos_shifts').select('id', { count: 'exact', head: true }).eq('status', 'CLOSED').eq('status_verifikasi', 'Menunggu'),
+            supaClient.from('pembelian_faktur').select('id', { count: 'exact', head: true }).eq('status_bayar', 'Belum Lunas'),
+            supaClient.from('master_barang').select('id', { count: 'exact', head: true }).lte('qty', 5)
+          ]);
 
-          const { data: checksRaw } = await supaClient
-            .from('checklists')
-            .select('id, created_at, tanggal, divisi, username, im, nilai_akhir, predikat, checklist_detail')
-            .gte('tanggal', startDate)
-            .lte('tanggal', endDate)
-            .order('created_at', { ascending: true });
+          var hasFilled = resClToday.data && resClToday.data.length > 0;
+          var posList = resPos.data || [];
 
-          // 3. Deduplikasi Otomatis: Jika staf mengisi ulang di tanggal yang sama, ambil isian TERBARU
+          // 1. Hitung Omzet POS (Hari Ini & Bulan Ini) + Map Harian (Banin vs Banat)
+          var omzetToday = 0;
+          var omzetMonth = 0;
+          var posDailyMap = {};
+
+          posList.forEach(trx => {
+            var nom = Number(trx.total_bayar) || 0;
+            omzetMonth += nom;
+            var d = new Date(trx.created_at);
+            var dKey = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            if (dKey === todayStr) omzetToday += nom;
+
+            if (!posDailyMap[dKey]) posDailyMap[dKey] = { banin: 0, banat: 0 };
+            var uStr = String(trx.unit_toko || '').toLowerCase();
+            if (uStr.includes('banat')) posDailyMap[dKey].banat += nom;
+            else posDailyMap[dKey].banin += nom;
+          });
+
+          // 2. Deduplikasi & Filter Ceklis Aktif
           var latestCheckMap = {};
-          (checksRaw || []).forEach(c => {
+          (resChecks.data || []).forEach(c => {
             var key = String(c.username || '').toLowerCase() + '_' + String(c.divisi || '') + '_' + String(c.tanggal || '');
             latestCheckMap[key] = c;
           });
-          var uniqueChecks = Object.values(latestCheckMap);
+          const checks = Object.values(latestCheckMap).filter(c => typeof isExcusedChecklist === 'function' ? !isExcusedChecklist(c) : true);
 
-          // Saring hanya hari kerja aktif (abaikan Off, Tugas Belanja, Libur Pondok, & Izin)
-          const checks = uniqueChecks.filter(c => typeof isExcusedChecklist === 'function' ? !isExcusedChecklist(c) : true);
-
-          // 4. Kalkulasi Statistik Kartu Orderan PO (Bulan Ini)
-          var totalPO = 0, totalRp = 0;
-          if (orders) {
-            totalPO = orders.length;
-            totalRp = orders.reduce((sum, o) => sum + Number(o.estimasi_total || 0), 0);
-          }
-
-          // 5. Kalkulasi Statistik Disiplin Ceklis Banin & Banat (Mulai Tanggal 1)
           var sumBanin = 0, countBanin = 0, sumBanat = 0, countBanat = 0;
           checks.forEach(c => {
             var unitStr = String(c.im || '').toLowerCase();
-            if (unitStr.includes('banin')) {
-              sumBanin += Number(c.nilai_akhir || 0);
-              countBanin++;
-            } else if (unitStr.includes('banat')) {
-              sumBanat += Number(c.nilai_akhir || 0);
-              countBanat++;
-            }
+            if (unitStr.includes('banin')) { sumBanin += Number(c.nilai_akhir || 0); countBanin++; }
+            else if (unitStr.includes('banat')) { sumBanat += Number(c.nilai_akhir || 0); countBanat++; }
           });
 
           var avgBanin = countBanin > 0 ? (sumBanin / countBanin).toFixed(1) : 0;
           var avgBanat = countBanat > 0 ? (sumBanat / countBanat).toFixed(1) : 0;
 
-          // 6. Kalkulasi Data Grafik (Mulai Tanggal 1 s.d. Hari Ini ATAU 7 Hari Terakhir)
+          // 3. Susun Data Grafik (Gunakan null agar garis ceklis tidak terjun ke 0 saat belum ada laporan)
           var chartLabels = [];
-          var poData = [];
+          var posBaninData = [];
+          var posBanatData = [];
           var checkBaninData = [];
           var checkBanatData = [];
 
@@ -848,75 +853,32 @@
           var startLoopDay = (window.dashboardChartMode === '7DAYS') ? Math.max(1, currentDayNum - 6) : 1;
 
           for (var dayNum = startLoopDay; dayNum <= currentDayNum; dayNum++) {
-            var dayPad = String(dayNum).padStart(2, '0');
-            var dateStr = curMonth + '-' + dayPad;
+            var dateStr = curMonth + '-' + String(dayNum).padStart(2, '0');
             var dObj = new Date(yyyy, Number(mm) - 1, dayNum);
-            var shortDate = dObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-            chartLabels.push(shortDate);
+            chartLabels.push(dObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }));
 
-            // Filter harian PO
-            var dailyPO = (orders || [])
-              .filter(o => o.tanggal === dateStr)
-              .reduce((sum, o) => sum + Number(o.estimasi_total || 0), 0);
-            poData.push(dailyPO);
+            var pDay = posDailyMap[dateStr] || { banin: 0, banat: 0 };
+            posBaninData.push(pDay.banin);
+            posBanatData.push(pDay.banat);
 
-            // Filter harian Nilai Ceklis Banin & Banat
             var dailyBanin = checks.filter(c => c.tanggal === dateStr && String(c.im || '').toLowerCase().includes('banin'));
             var dailyBanat = checks.filter(c => c.tanggal === dateStr && String(c.im || '').toLowerCase().includes('banat'));
 
-            var dAvgBanin = dailyBanin.length > 0 ? dailyBanin.reduce((sum, c) => sum + Number(c.nilai_akhir || 0), 0) / dailyBanin.length : 0;
-            var dAvgBanat = dailyBanat.length > 0 ? dailyBanat.reduce((sum, c) => sum + Number(c.nilai_akhir || 0), 0) / dailyBanat.length : 0;
-
-            checkBaninData.push(Number(dAvgBanin.toFixed(1)));
-            checkBanatData.push(Number(dAvgBanat.toFixed(1)));
+            checkBaninData.push(dailyBanin.length > 0 ? Number((dailyBanin.reduce((s, c) => s + Number(c.nilai_akhir || 0), 0) / dailyBanin.length).toFixed(1)) : null);
+            checkBanatData.push(dailyBanat.length > 0 ? Number((dailyBanat.reduce((s, c) => s + Number(c.nilai_akhir || 0), 0) / dailyBanat.length).toFixed(1)) : null);
           }
 
-          // 7. Tampilkan ke layar Dashboard
           renderDashboard({
             hasFilledToday: hasFilled,
-            stats: { totalPO, totalRp, avgBanin, avgBanat, countBanin, countBanat },
-            charts: { labels: chartLabels, po: poData, checkBanin: checkBaninData, checkBanat: checkBanatData }
+            stats: {
+              omzetToday, omzetMonth,
+              stokKritis: resStokKritis.count || 0,
+              setoranPending: resSetoran.count || 0,
+              hutangPending: resHutang.count || 0,
+              avgBanin, avgBanat, countBanin, countBanat
+            },
+            charts: { labels: chartLabels, posBanin: posBaninData, posBanat: posBanatData, checkBanin: checkBaninData, checkBanat: checkBanatData }
           });
-
-          // 8. Tambahkan info jumlah ceklis masuk & tombol mode grafik (Mulai Tgl 1 vs 7 Hari)
-          var elBanin = document.getElementById('statKinerjaBanin');
-          if (elBanin) {
-            var subB = document.getElementById('subCountBanin');
-            if (!subB) {
-              subB = document.createElement('p');
-              subB.id = 'subCountBanin';
-              subB.className = 'text-[10px] font-bold text-slate-400 mt-0.5';
-              elBanin.parentElement.appendChild(subB);
-            }
-            subB.innerText = countBanin + ' laporan aktif (sejak Tgl 1)';
-          }
-
-          var elBanat = document.getElementById('statKinerjaBanat');
-          if (elBanat) {
-            var subBt = document.getElementById('subCountBanat');
-            if (!subBt) {
-              subBt = document.createElement('p');
-              subBt.id = 'subCountBanat';
-              subBt.className = 'text-[10px] font-bold text-slate-400 mt-0.5';
-              elBanat.parentElement.appendChild(subBt);
-            }
-            subBt.innerText = countBanat + ' laporan aktif (sejak Tgl 1)';
-          }
-
-          var ceklisCanvas = document.getElementById('ceklisChartCanvas');
-          if (ceklisCanvas) {
-            var chartCard = ceklisCanvas.closest('.bg-white');
-            var h3 = chartCard ? chartCard.querySelector('h3') : null;
-            if (h3) {
-              var isMonth = window.dashboardChartMode !== '7DAYS';
-              h3.className = 'text-xs sm:text-sm font-black text-slate-800 mb-4 uppercase tracking-wider flex flex-wrap items-center justify-between gap-2';
-              h3.innerHTML = '<span><i class="fa-solid fa-chart-pie text-emerald-500 mr-1.5"></i> Rata-Rata Disiplin Ceklis (' + (isMonth ? 'Mulai Tgl 1' : '7 Hari') + ')</span>' +
-                '<div class="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-black">' +
-                '<button type="button" onclick="switchDashboardChartMode(\'MONTH\')" class="px-2 py-1 rounded-md transition ' + (isMonth ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600') + '">Mulai Tgl 1</button>' +
-                '<button type="button" onclick="switchDashboardChartMode(\'7DAYS\')" class="px-2 py-1 rounded-md transition ' + (!isMonth ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600') + '">7 Hari</button>' +
-                '</div>';
-            }
-          }
         } catch (err) {
           console.error('Error loadDashboard:', err);
         }
@@ -934,7 +896,6 @@
         var tabDash = document.getElementById('tab-dashboard');
 
         if (isWali) {
-          // Sembunyikan grafik & statistik staf, tampilkan hanya Dashboard Wali Santri
           if (tabDash) {
             Array.from(tabDash.children).forEach(el => {
               el.style.display = (el.id === 'waliDashboardPanel') ? 'block' : 'none';
@@ -946,20 +907,18 @@
         } else {
           if (tabDash) {
             Array.from(tabDash.children).forEach(el => {
-              if (el.id !== 'waliDashboardPanel' && el.id !== 'gudangDashboardPanel') el.style.display = '';
+              if (el.id !== 'waliDashboardPanel' && el.id !== 'gudangDashboardPanel' && el.id !== 'dashboardQuickAlerts') el.style.display = '';
             });
           }
           if (waliPanel) waliPanel.style.display = 'none';
         }
 
-        var isKepalaAdmin = roleStr.includes('kepala administrasi');
+        // 1. Banner Pengingat Ceklis Harian
         var reminderBanner = document.getElementById('dashboardDailyReminderBanner');
-
-        // Sembunyikan banner ceklis jika yang login adalah Admin atau Kepala Administrasi
         if (isAdmin || isKepalaAdmin) {
           if (reminderBanner) reminderBanner.style.display = 'none';
-        } else {
-          if (reminderBanner) reminderBanner.style.display = 'flex';
+        } else if (reminderBanner) {
+          reminderBanner.style.display = 'flex';
           var iconEl = document.getElementById('reminderBannerIcon'), titleEl = document.getElementById('reminderBannerTitle'), descEl = document.getElementById('reminderBannerDesc'), btnEl = document.getElementById('reminderBannerActionBtn');
           if (res.hasFilledToday) {
             iconEl.className = 'w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl shrink-0 shadow-sm'; iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
@@ -972,126 +931,129 @@
           }
         }
 
-        if (document.getElementById('statTotalPO')) document.getElementById('statTotalPO').innerText = res.stats.totalPO;
+        // 2. Isi 4 Kartu KPI Modern
+        if (document.getElementById('statPosToday')) document.getElementById('statPosToday').innerText = formatRpRingkas(res.stats.omzetToday);
+        if (document.getElementById('statPosMonth')) document.getElementById('statPosMonth').innerText = 'Bulan ini: ' + formatRpRingkas(res.stats.omzetMonth);
+        if (document.getElementById('statStokKritis')) document.getElementById('statStokKritis').innerText = res.stats.stokKritis + ' Item';
         if (document.getElementById('statKinerjaBanin')) document.getElementById('statKinerjaBanin').innerText = res.stats.avgBanin + '%';
         if (document.getElementById('statKinerjaBanat')) document.getElementById('statKinerjaBanat').innerText = res.stats.avgBanat + '%';
+        if (document.getElementById('subCountBanin')) document.getElementById('subCountBanin').innerText = res.stats.countBanin + ' laporan aktif (sejak Tgl 1)';
+        if (document.getElementById('subCountBanat')) document.getElementById('subCountBanat').innerText = res.stats.countBanat + ' laporan aktif (sejak Tgl 1)';
 
-        // Sembunyikan Kartu Total PO, Pengeluaran PO, & Grafik PO khusus untuk User Kasir
+        // Khusus Kasir: Sembunyikan Omzet Global, Stok Kritis, & Grafik Omzet
         var isKasirUser = roleStr.includes('kasir') && !isAdmin && !isKepalaAdmin;
-        var cardTotalPO = document.getElementById('statTotalPO') ? document.getElementById('statTotalPO').parentElement : null;
-        var cardTotalRp = document.getElementById('statTotalRp') ? document.getElementById('statTotalRp').parentElement : null;
-        var cardChartPO = document.getElementById('poChartCanvas') ? document.getElementById('poChartCanvas').closest('.bg-white') : null;
+        var cardOmzet = document.getElementById('cardKpiOmzet');
+        var cardStok = document.getElementById('cardKpiStok');
+        var cardChartPos = document.getElementById('cardChartPos');
+        var kpiGrid = document.getElementById('dashboardKpiGrid');
+        var chartsGrid = document.getElementById('dashboardChartsGrid');
 
-        if (cardTotalPO) cardTotalPO.style.display = isKasirUser ? 'none' : '';
-        if (cardTotalRp) cardTotalRp.style.display = isKasirUser ? 'none' : '';
-        if (cardChartPO) cardChartPO.style.display = isKasirUser ? 'none' : '';
+        if (cardOmzet) cardOmzet.style.display = isKasirUser ? 'none' : '';
+        if (cardStok) cardStok.style.display = isKasirUser ? 'none' : '';
+        if (cardChartPos) cardChartPos.style.display = isKasirUser ? 'none' : '';
+        if (kpiGrid) kpiGrid.className = isKasirUser ? 'grid grid-cols-2 gap-3 sm:gap-4' : 'grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4';
+        if (chartsGrid) chartsGrid.className = isKasirUser ? 'grid grid-cols-1 gap-4 sm:gap-6' : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6';
 
-        // Rapikan lebar grid otomatis agar kartu & grafik Disiplin Ceklis membentang rapi saat Kasir login
-        if (cardTotalPO && cardTotalPO.parentElement) {
-          cardTotalPO.parentElement.className = isKasirUser
-            ? 'grid grid-cols-2 gap-3 sm:gap-4'
-            : 'grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4';
+        // 3. Panel Peringatan Cepat (Actionable Alerts)
+        var alertsWrap = document.getElementById('dashboardQuickAlerts');
+        var boxSetoran = document.getElementById('alertBoxSetoran');
+        var boxHutang = document.getElementById('alertBoxHutang');
+        var boxStok = document.getElementById('alertBoxStok');
+        var showSetoran = (isKeuangan || isAdmin || isKepalaAdmin) && res.stats.setoranPending > 0;
+        var showHutang = (isGudang || isAdmin || isKepalaAdmin) && res.stats.hutangPending > 0;
+        var showStok = (isGudang || isAdmin || isKepalaAdmin) && res.stats.stokKritis > 0;
+
+        if (document.getElementById('alertSetoranCount')) document.getElementById('alertSetoranCount').innerText = res.stats.setoranPending;
+        if (document.getElementById('alertHutangCount')) document.getElementById('alertHutangCount').innerText = res.stats.hutangPending;
+        if (document.getElementById('alertStokCount')) document.getElementById('alertStokCount').innerText = res.stats.stokKritis;
+
+        if (boxSetoran) boxSetoran.style.display = showSetoran ? 'flex' : 'none';
+        if (boxHutang) boxHutang.style.display = showHutang ? 'flex' : 'none';
+        if (boxStok) boxStok.style.display = showStok ? 'flex' : 'none';
+        if (alertsWrap) alertsWrap.style.display = (!isKasirUser && (showSetoran || showHutang || showStok)) ? 'grid' : 'none';
+
+        // 4. Judul Grafik + Tombol Mode (Mulai Tgl 1 vs 7 Hari)
+        var isMonth = window.dashboardChartMode !== '7DAYS';
+        var modeLabel = isMonth ? 'Mulai Tgl 1' : '7 Hari';
+        var posTitleEl = document.getElementById('posChartTitle');
+        if (posTitleEl) {
+          posTitleEl.innerHTML = '<span><i class="fa-solid fa-chart-column text-emerald-500 mr-1.5"></i> Grafik Omzet POS (' + modeLabel + ')</span>';
         }
-        if (cardChartPO && cardChartPO.parentElement) {
-          cardChartPO.parentElement.className = isKasirUser
-            ? 'grid grid-cols-1 gap-4 sm:gap-6'
-            : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6';
+        var ceklisTitleEl = document.getElementById('ceklisChartTitle');
+        if (ceklisTitleEl) {
+          ceklisTitleEl.innerHTML = '<span><i class="fa-solid fa-chart-line text-emerald-500 mr-1.5"></i> Rata-Rata Disiplin Ceklis (' + modeLabel + ')</span>' +
+            '<div class="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-black">' +
+            '<button type="button" onclick="switchDashboardChartMode(\'MONTH\')" class="px-2 py-1 rounded-md transition ' + (isMonth ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600') + '">Mulai Tgl 1</button>' +
+            '<button type="button" onclick="switchDashboardChartMode(\'7DAYS\')" class="px-2 py-1 rounded-md transition ' + (!isMonth ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600') + '">7 Hari</button>' +
+            '</div>';
         }
 
-        var elRp = document.getElementById('statTotalRp');
-        if (elRp) {
-          if (res.stats.totalRp >= 1000000) elRp.innerText = 'Rp ' + (res.stats.totalRp / 1000000).toFixed(1) + ' Jt';
-          else if (res.stats.totalRp >= 1000) elRp.innerText = 'Rp ' + (res.stats.totalRp / 1000).toFixed(1) + ' Rb';
-          else elRp.innerText = 'Rp ' + res.stats.totalRp;
-        }
-
+        // 5. Render Chart.js (Omzet POS & Disiplin Ceklis tanpa drop ke 0)
         if (typeof Chart !== 'undefined') {
           var ctxPo = document.getElementById('poChartCanvas');
-          if (ctxPo) {
+          if (ctxPo && !isKasirUser) {
             if (myPoChart) myPoChart.destroy();
-            myPoChart = new Chart(ctxPo, { type: 'bar', data: { labels: res.charts.labels, datasets: [{ label: 'Pengeluaran PO (Rp)', data: res.charts.po, backgroundColor: '#14b8a6', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } });
+            myPoChart = new Chart(ctxPo, {
+              type: 'bar',
+              data: {
+                labels: res.charts.labels,
+                datasets: [
+                  { label: 'IM Banin (Rp)', data: res.charts.posBanin, backgroundColor: '#059669', borderRadius: 6 },
+                  { label: 'IM Banat (Rp)', data: res.charts.posBanat, backgroundColor: '#e11d48', borderRadius: 6 }
+                ]
+              },
+              options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+            });
           }
+
           var ctxCeklis = document.getElementById('ceklisChartCanvas');
           if (ctxCeklis) {
             if (myCeklisChart) myCeklisChart.destroy();
-            myCeklisChart = new Chart(ctxCeklis, { type: 'line', data: { labels: res.charts.labels, datasets: [{ label: 'IM Banin', data: res.charts.checkBanin, borderColor: '#059669', backgroundColor: '#059669', tension: 0.3, borderWidth: 3 }, { label: 'IM Banat', data: res.charts.checkBanat, borderColor: '#e11d48', backgroundColor: '#e11d48', tension: 0.3, borderWidth: 3 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } } } });
+            myCeklisChart = new Chart(ctxCeklis, {
+              type: 'line',
+              data: {
+                labels: res.charts.labels,
+                datasets: [
+                  { label: 'IM Banin', data: res.charts.checkBanin, borderColor: '#059669', backgroundColor: '#059669', tension: 0.3, borderWidth: 3, spanGaps: true },
+                  { label: 'IM Banat', data: res.charts.checkBanat, borderColor: '#e11d48', backgroundColor: '#e11d48', tension: 0.3, borderWidth: 3, spanGaps: true }
+                ]
+              },
+              options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } } }
+            });
           }
         }
 
-        var isKeuangan = roleStr.includes('keuangan');
-        var isKepalaAdmin = roleStr.includes('kepala administrasi');
+        // 6. Panel Tambahan per Role (Gudang, Keuangan, Admin)
         var myUnit = String(currentUser.im || 'Banin').toUpperCase();
-
         var existingKeuangan = document.getElementById('keuanganModernDashboard');
-        if (existingKeuangan) { existingKeuangan.remove(); }
+        if (existingKeuangan) existingKeuangan.remove();
         var existingAdmin = document.getElementById('kepalaAdminDashboard');
-        if (existingAdmin) { existingAdmin.remove(); }
+        if (existingAdmin) existingAdmin.remove();
 
-        var tabDashboardSection = document.getElementById('tab-dashboard');
-        // === LAYOUT KONTROL: PANEL GUDANG (SIDEBAR DIHILANGKAN UNTUK SEMUA) ===
         var mainSidebar = document.getElementById('mainSidebar');
         var mainContent = document.getElementById('mainContent');
         var gudangPanel = document.getElementById('gudangDashboardPanel');
-
-        // 1. Sembunyikan sidebar dan bentangkan layar penuh untuk SEMUA user
         if (mainSidebar) mainSidebar.style.display = 'none';
         if (mainContent) mainContent.classList.remove('sm:ml-72');
+        if (gudangPanel) gudangPanel.style.display = isGudang ? 'block' : 'none';
 
-        // 2. Panel Riwayat di Dashboard tetap dimunculkan khusus Gudang
-        if (isGudang) {
-          if (gudangPanel) gudangPanel.style.display = 'block';
-        } else {
-          if (gudangPanel) gudangPanel.style.display = 'none';
+        if (isKeuangan && tabDash) {
+          var keuHtml = '<div id="keuanganModernDashboard" class="space-y-4 mt-2 mb-6"><h3 class="text-xs font-black uppercase tracking-wider text-purple-700 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> Pusat Operasional Keuangan IM ' + myUnit + '</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4"><div onclick="switchTab(\'clhka-form\')" class="bg-gradient-to-br from-purple-800 to-purple-950 p-5 rounded-3xl border border-purple-700 shadow-lg hover:-translate-y-1 transition duration-300 cursor-pointer"><div class="w-12 h-12 rounded-2xl bg-purple-500/30 text-purple-200 flex items-center justify-center text-xl mb-4 border border-purple-500/40"><i class="fa-solid fa-file-invoice-dollar"></i></div><h4 class="text-sm font-black text-white">1. Form Ceklis</h4><p class="text-[10px] text-purple-200/70 mt-1">Buka form rekonsiliasi kasir & brankas harian.</p></div><div onclick="switchTab(\'data-history\')" class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:border-indigo-400 hover:-translate-y-1 transition duration-300 cursor-pointer"><div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl mb-4"><i class="fa-solid fa-clock-rotate-left"></i></div><h4 class="text-sm font-black text-slate-800">2. Riwayat Ceklis</h4><p class="text-[10px] text-slate-500 mt-1">Pantau histori form ceklis yang sudah disubmit.</p></div></div></div>';
+          tabDash.insertAdjacentHTML('beforeend', keuHtml);
         }
 
-        if (isKeuangan && tabDashboardSection) {
-          var keuHtml = '<div id="keuanganModernDashboard" class="space-y-4 mt-2 mb-6"><h3 class="text-xs font-black uppercase tracking-wider text-purple-700 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> Pusat Operasional Keuangan IM ' + myUnit + '</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4"><div onclick="switchTab(\'clhka-form\')" class="bg-gradient-to-br from-purple-800 to-purple-950 p-5 rounded-3xl border border-purple-700 shadow-lg hover:shadow-purple-900/40 hover:-translate-y-1 transition duration-300 cursor-pointer relative overflow-hidden group"><div class="w-12 h-12 rounded-2xl bg-purple-500/30 text-purple-200 flex items-center justify-center text-xl mb-4 border border-purple-500/40"><i class="fa-solid fa-file-invoice-dollar"></i></div><h4 class="text-sm font-black text-white">1. Form Ceklis</h4><p class="text-[10px] text-purple-200/70 mt-1">Buka form rekonsiliasi kasir & brankas harian.</p></div><div onclick="switchTab(\'data-history\')" class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:border-indigo-400 hover:shadow-md hover:-translate-y-1 transition duration-300 cursor-pointer group"><div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl mb-4 group-hover:bg-indigo-100 transition"><i class="fa-solid fa-clock-rotate-left"></i></div><h4 class="text-sm font-black text-slate-800">2. Riwayat Ceklis</h4><p class="text-[10px] text-slate-500 mt-1">Pantau histori form ceklis yang sudah disubmit.</p></div></div></div>';
-          tabDashboardSection.insertAdjacentHTML('beforeend', keuHtml);
-        }
-
-        if ((isKepalaAdmin || isAdmin) && tabDashboardSection) {
+        if ((isKepalaAdmin || isAdmin) && tabDash) {
           var adminHtml = '<div id="kepalaAdminDashboard" class="space-y-4 mt-6 mb-2 border-t border-slate-200 pt-6">' +
             '<h3 class="text-xs font-black uppercase tracking-wider text-amber-700 flex items-center gap-2"><i class="fa-solid fa-list-check"></i> Kelola Indikator Ceklis & Evaluasi Divisi (Khusus Admin)</h3>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">' + // Diubah menjadi 3 kolom agar 6 menu tersusun rapi 2 baris
-
-            // Pintasan 1: Edit Indikator CLHK Kasir
-            '<div onclick="switchTab(\'clhk-form\')" class="bg-white p-4 rounded-3xl border-2 border-amber-200 hover:border-amber-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-cash-register"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Kelola CLHK (Kasir)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Kasir.</p></div>' +
-            '</div>' +
-
-            // Pintasan 2: Edit Indikator CLHG Gudang
-            '<div onclick="switchTab(\'clhg-form\')" class="bg-white p-4 rounded-3xl border-2 border-blue-200 hover:border-blue-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-warehouse"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Kelola CLHG (Gudang)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Gudang.</p></div>' +
-            '</div>' +
-
-            // Pintasan 3: Edit Indikator CLHKA Keuangan
-            '<div onclick="switchTab(\'clhka-form\')" class="bg-white p-4 rounded-3xl border-2 border-purple-200 hover:border-purple-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-purple-100 text-purple-700 group-hover:bg-purple-600 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-file-invoice-dollar"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Kelola CLHKA (Keu)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Keuangan.</p></div>' +
-            '</div>' +
-
-            // Pintasan 4: Edit Indikator CLHP Permak
-            '<div onclick="switchTab(\'clhp-form\')" class="bg-white p-4 rounded-3xl border-2 border-rose-200 hover:border-rose-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 group-hover:bg-rose-600 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-scissors"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Kelola CLHP (Permak)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Permak.</p></div>' +
-            '</div>' +
-
-            // Pintasan 5: Edit Indikator CLHDP Purchasing (BARU)
-            '<div onclick="switchTab(\'clhdp-form\')" class="bg-white p-4 rounded-3xl border-2 border-sky-200 hover:border-sky-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-700 group-hover:bg-sky-600 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-truck-fast"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Kelola CLHDP (Driver)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Driver.</p></div>' +
-            '</div>' +
-
-            // Pintasan 6: Lihat Riwayat & Raport Ceklis Semua Staf
-            '<div onclick="switchTab(\'monthly-raport\')" class="bg-white p-4 rounded-3xl border-2 border-emerald-200 hover:border-emerald-500 shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-3.5 group">' +
-              '<div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center text-lg shrink-0 transition"><i class="fa-solid fa-award"></i></div>' +
-              '<div><h4 class="text-xs font-black text-slate-800">Raport & Evaluasi</h4><p class="text-[10px] text-slate-500 mt-0.5">Pantau ranking bulanan & nilai seluruh divisi.</p></div>' +
-            '</div>' +
-
+            '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">' +
+            '<div onclick="switchTab(\'clhk-form\')" class="bg-white p-4 rounded-3xl border-2 border-amber-200 hover:border-amber-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-cash-register"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHK (Kasir)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Kasir.</p></div></div>' +
+            '<div onclick="switchTab(\'clhg-form\')" class="bg-white p-4 rounded-3xl border-2 border-blue-200 hover:border-blue-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-warehouse"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHG (Gudang)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Gudang.</p></div></div>' +
+            '<div onclick="switchTab(\'clhka-form\')" class="bg-white p-4 rounded-3xl border-2 border-purple-200 hover:border-purple-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-file-invoice-dollar"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHKA (Keu)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Keuangan.</p></div></div>' +
+            '<div onclick="switchTab(\'clhp-form\')" class="bg-white p-4 rounded-3xl border-2 border-rose-200 hover:border-rose-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-scissors"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHP (Permak)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Permak.</p></div></div>' +
+            '<div onclick="switchTab(\'clhdp-form\')" class="bg-white p-4 rounded-3xl border-2 border-sky-200 hover:border-sky-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-truck-fast"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHDP (Driver)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator Driver.</p></div></div>' +
+            '<div onclick="switchTab(\'monthly-raport\')" class="bg-white p-4 rounded-3xl border-2 border-emerald-200 hover:border-emerald-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-award"></i></div><div><h4 class="text-xs font-black text-slate-800">Raport & Evaluasi</h4><p class="text-[10px] text-slate-500 mt-0.5">Pantau ranking bulanan & nilai seluruh divisi.</p></div></div>' +
             '</div></div>';
-          tabDashboardSection.insertAdjacentHTML('beforeend', adminHtml);
+          tabDash.insertAdjacentHTML('beforeend', adminHtml);
         }
       }
 
