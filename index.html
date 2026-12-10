@@ -603,6 +603,20 @@
             </div>
           </div>
 
+          <div id="alertBoxExpired" style="display: none;" onclick="bukaRadarExpired()"
+           class="p-3.5 rounded-2xl bg-orange-50 border border-orange-200 hover:border-orange-400 cursor-pointer flex items-center justify-between gap-3 transition">
+           <div class="flex items-center gap-3 min-w-0">
+             <div class="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center text-sm shrink-0">
+               <i class="fa-solid fa-hourglass-half"></i>
+             </div>
+             <div class="min-w-0">
+               <p class="text-xs font-black text-orange-900 truncate"><span id="alertExpiredCount">0</span> Batch Hampir Expired</p>
+               <p class="text-[10px] text-orange-700 truncate">Kedaluwarsa ≤ 60 hari (Cek FEFO)</p>
+             </div>
+           </div>
+           <i class="fa-solid fa-chevron-right text-orange-400 text-xs"></i>
+         </div>
+
           <!-- 3. GRAFIK VISUAL (OMZET POS & DISIPLIN CEKLIS) -->
           <div id="dashboardChartsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             <div id="cardChartPos" class="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm">
@@ -5396,6 +5410,70 @@
         </div>
       </div>
     </div>
+
+    <!-- MODAL: KARTU STOK (RIWAYAT MUTASI BARANG) -->
+ <div id="kartuStokModal" style="display: none;" onclick="if(event.target===this) closeModal('kartuStokModal')"
+   class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[95] flex items-center justify-center p-4">
+   <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+     <div class="p-4 sm:p-5 border-b bg-slate-50 flex items-center justify-between">
+       <div>
+         <h3 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+           <i class="fa-solid fa-clock-rotate-left text-indigo-600"></i> Kartu Stok Barang
+         </h3>
+         <p id="kartuStokSubtitle" class="text-[11px] font-bold text-slate-500 mt-0.5">-</p>
+       </div>
+       <button type="button" onclick="closeModal('kartuStokModal')" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center">
+         <i class="fa-solid fa-xmark"></i>
+       </button>
+     </div>
+     <div class="p-4 overflow-y-auto custom-scrollbar flex-1">
+       <table class="w-full text-left text-xs min-w-[580px]">
+         <thead class="bg-slate-100 text-slate-600 font-bold uppercase border-b">
+           <tr>
+             <th class="py-2.5 px-3">Waktu</th>
+             <th class="py-2.5 px-3">Jenis</th>
+             <th class="py-2.5 px-3 text-center">Masuk / Keluar</th>
+             <th class="py-2.5 px-3 text-center">Stok Akhir</th>
+             <th class="py-2.5 px-3">Referensi & Petugas</th>
+           </tr>
+         </thead>
+         <tbody id="kartuStokTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+       </table>
+     </div>
+   </div>
+ </div>
+
+ <!-- MODAL: RADAR EXPIRED DATE (FEFO ≤ 60 HARI) -->
+ <div id="radarExpiredModal" style="display: none;" onclick="if(event.target===this) closeModal('radarExpiredModal')"
+   class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[95] flex items-center justify-center p-4">
+   <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+     <div class="p-4 sm:p-5 border-b bg-orange-50 flex items-center justify-between">
+       <div>
+         <h3 class="text-sm sm:text-base font-black text-orange-900 flex items-center gap-2">
+           <i class="fa-solid fa-hourglass-half text-orange-600"></i> Radar Expired Date (FEFO)
+         </h3>
+         <p class="text-[11px] font-semibold text-orange-700 mt-0.5">Daftar barang yang sudah kedaluwarsa atau akan habis masa berlakunya dalam 60 hari.</p>
+       </div>
+       <button type="button" onclick="closeModal('radarExpiredModal')" class="w-8 h-8 rounded-full bg-white hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center">
+         <i class="fa-solid fa-xmark"></i>
+       </button>
+     </div>
+     <div class="p-4 overflow-y-auto custom-scrollbar flex-1">
+       <table class="w-full text-left text-xs min-w-[580px]">
+         <thead class="bg-slate-100 text-slate-600 font-bold uppercase border-b">
+           <tr>
+             <th class="py-2.5 px-3">Tgl Expired</th>
+             <th class="py-2.5 px-3 text-center">Sisa Hari</th>
+             <th class="py-2.5 px-3">Barang & Unit</th>
+             <th class="py-2.5 px-3 text-center">Qty Masuk</th>
+             <th class="py-2.5 px-3">No. Faktur</th>
+           </tr>
+         </thead>
+         <tbody id="radarExpiredTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+       </table>
+     </div>
+   </div>
+ </div>
 
      <script src="app.js"></script>
     <script src="pos.js"></script>

@@ -792,15 +792,17 @@
           var lastDay = new Date(yyyy, Number(mm), 0).getDate();
           var startDate = curMonth + '-01';
           var endDate = curMonth + '-' + String(lastDay).padStart(2, '0');
+          var batasExp60 = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
           // Tarik semua data dashboard secara paralel & hemat kolom
-          const [resClToday, resChecks, resPos, resSetoran, resHutang, resStokKritis] = await Promise.all([
+          const [resClToday, resChecks, resPos, resSetoran, resHutang, resStokKritis, resExpired] = await Promise.all([
             supaClient.from('checklists').select('id').eq('tanggal', todayStr).eq('username', currentUser.username).limit(1),
             supaClient.from('checklists').select('created_at, tanggal, divisi, username, im, nilai_akhir, predikat, checklist_detail').gte('tanggal', startDate).lte('tanggal', endDate).order('created_at', { ascending: true }),
             supaClient.from('pos_transactions').select('created_at, unit_toko, total_bayar').eq('status', 'SELESAI').gte('created_at', startDate + 'T00:00:00').lte('created_at', endDate + 'T23:59:59'),
             supaClient.from('pos_shifts').select('id', { count: 'exact', head: true }).eq('status', 'CLOSED').eq('status_verifikasi', 'Menunggu'),
             supaClient.from('pembelian_faktur').select('id', { count: 'exact', head: true }).eq('status_bayar', 'Belum Lunas'),
-            supaClient.from('master_barang').select('id', { count: 'exact', head: true }).lte('qty', 5)
+            supaClient.from('master_barang').select('id', { count: 'exact', head: true }).lte('qty', 5),
+            supaClient.from('kartu_stok').select('id', { count: 'exact', head: true }).not('expired_date', 'is', null).lte('expired_date', batasExp60)
           ]);
 
           var hasFilled = resClToday.data && resClToday.data.length > 0;
@@ -1352,6 +1354,7 @@
           var safeIt = JSON.stringify(it).replace(/'/g, "&apos;");
 
           var btnCetak = '<button type="button" onclick=\'printSingleShelfLabel(' + safeIt + ')\' class="p-1.5 text-amber-600 hover:text-amber-700" title="Cetak Label"><i class="fa-solid fa-tag"></i></button>';
+          var btnKartu = (!isRoleKasir) ? '<button type="button" onclick="bukaKartuStok(\'' + (it.barcode || '-') + '\', \'' + String(it.nama).replace(/'/g, "\\'") + '\', \'' + (it.im || 'Banin') + '\')" class="p-1.5 text-indigo-600 hover:text-indigo-800" title="Kartu Stok"><i class="fa-solid fa-clock-rotate-left"></i></button>' : '';
           var btnEdit = (!isRoleKasir) ? '<button type="button" onclick=\'openEditItemModal(' + safeIt + ')\' class="p-1.5 text-blue-600 hover:text-blue-800" title="Edit Barang"><i class="fa-solid fa-pen-to-square"></i></button>' : '';
           var btnHapus = (!isRoleKasir) ? '<button type="button" onclick="promptDeleteMasterItem(\'' + it.id + '\', \'' + String(it.nama).replace(/'/g, "\\'") + '\')" class="p-1.5 text-rose-600 hover:text-rose-800" title="Hapus Barang"><i class="fa-solid fa-trash"></i></button>' : '';
 
@@ -9164,16 +9167,20 @@
               .from('riwayat_so')
               .update({ status: 'Diterapkan' })
               .eq('id', item.id);
-          }
 
-          hideLoading();
-          showToast('Berhasil! ' + listSO.length + ' barang di ' + filterUnit + ' telah diperbarui.', 'success');
-          loadLaporanSO();
-        } catch (err) {
-          hideLoading();
-          showToast('Gagal menerapkan: ' + err.message, 'error');
-        }
-      }
+            // <-- TAMBAHKAN DI SINI
+            if (typeof catatKartuStok === 'function') {
+              await catatKartuStok({
+                unit_toko: filterUnit,
+                barcode: item.barcode,
+                nama_barang: item.nama_barang,
+                jenis_mutasi: 'STOCK OPNAME',
+                qty_perubahan: Number(item.selisih),
+                stok_akhir: Number(item.stok_fisik),
+                referensi: 'SO-' + item.tanggal
+              });
+            }
+          }
 
       // ==========================================
       // FITUR AKSI & EXCEL SO
@@ -9276,3 +9283,104 @@
 
         openModal('mobileMoreMenuModal');
       }
+
+      // ==========================================
+   // KARTU STOK (AUDIT TRAIL) & RADAR EXPIRED
+   // ==========================================
+   async function catatKartuStok(data) {
+     try {
+       await supaClient.from('kartu_stok').insert([{
+         unit_toko: data.unit_toko || 'Banin',
+         barcode: data.barcode || '',
+         nama_barang: data.nama_barang || '-',
+         jenis_mutasi: data.jenis_mutasi || 'LAINNYA',
+         qty_perubahan: Number(data.qty_perubahan) || 0,
+         stok_akhir: Number(data.stok_akhir) || 0,
+         referensi: data.referensi || '-',
+         expired_date: data.expired_date || null,
+         petugas: (currentUser && currentUser.nama) ? currentUser.nama : 'Sistem'
+       }]);
+     } catch (err) {
+       console.error('Gagal catat kartu stok:', err.message);
+     }
+   }
+
+   async function bukaKartuStok(barcode, nama, unit) {
+     document.getElementById('kartuStokSubtitle').innerText = nama + ' (' + (barcode || 'Tanpa Barcode') + ') • IM ' + unit;
+     var tb = document.getElementById('kartuStokTableBody');
+     tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-indigo-500 font-bold"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Memuat riwayat mutasi...</td></tr>';
+     openModal('kartuStokModal');
+
+     try {
+       let q = supaClient.from('kartu_stok').select('*').eq('unit_toko', unit).order('created_at', { ascending: false }).limit(50);
+       if (barcode && barcode !== '-') q = q.eq('barcode', barcode);
+       else q = q.eq('nama_barang', nama);
+
+       const { data, error } = await q;
+       if (error) throw error;
+       if (!data || data.length === 0) {
+         tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada riwayat mutasi tercatat untuk barang ini.</td></tr>';
+         return;
+       }
+
+       tb.innerHTML = data.map(r => {
+         var d = new Date(r.created_at);
+         var tgl = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+         var isPlus = Number(r.qty_perubahan) >= 0;
+         var badgeJenis = r.jenis_mutasi === 'PEMBELIAN' ? 'bg-blue-100 text-blue-700' : (r.jenis_mutasi === 'PENJUALAN' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800');
+         return `<tr class="hover:bg-slate-50">
+           <td class="py-2.5 px-3 font-mono text-[10px] text-slate-500">${tgl}</td>
+           <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-black ${badgeJenis}">${r.jenis_mutasi}</span></td>
+           <td class="py-2.5 px-3 text-center font-black ${isPlus ? 'text-emerald-600' : 'text-rose-600'}">${isPlus ? '+' : ''}${r.qty_perubahan}</td>
+           <td class="py-2.5 px-3 text-center font-black text-slate-800">${r.stok_akhir}</td>
+           <td class="py-2.5 px-3"><div class="font-bold text-slate-700">${r.referensi || '-'}</div><div class="text-[10px] text-slate-400">${r.petugas || '-'}</div></td>
+         </tr>`;
+       }).join('');
+     } catch (err) {
+       tb.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">Gagal memuat: ' + err.message + '</td></tr>';
+     }
+   }
+
+   async function bukaRadarExpired() {
+     var tb = document.getElementById('radarExpiredTableBody');
+     tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-orange-500 font-bold"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Memindai tanggal kedaluwarsa...</td></tr>';
+     openModal('radarExpiredModal');
+
+     try {
+       var batas = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+       const { data, error } = await supaClient
+         .from('kartu_stok')
+         .select('*')
+         .not('expired_date', 'is', null)
+         .lte('expired_date', batas)
+         .order('expired_date', { ascending: true })
+         .limit(100);
+
+       if (error) throw error;
+       if (!data || data.length === 0) {
+         tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-emerald-600 font-bold">Aman! Tidak ada barang yang mendekati expired dalam 60 hari.</td></tr>';
+         return;
+       }
+
+       var now = new Date(); now.setHours(0, 0, 0, 0);
+       tb.innerHTML = data.map(r => {
+         var exp = new Date(r.expired_date + 'T00:00:00');
+         var diffDays = Math.ceil((exp - now) / (1000 * 60 * 60 * 24));
+         var badge = diffDays <= 0
+           ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">EXPIRED</span>'
+           : (diffDays <= 30
+             ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black">${diffDays} hari lagi</span>`
+             : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">${diffDays} hari lagi</span>`);
+
+         return `<tr class="hover:bg-orange-50/40">
+           <td class="py-2.5 px-3 font-mono font-bold text-slate-800">${r.expired_date}</td>
+           <td class="py-2.5 px-3 text-center">${badge}</td>
+           <td class="py-2.5 px-3"><div class="font-black text-slate-800">${r.nama_barang}</div><div class="text-[10px] text-slate-400">IM ${r.unit_toko} • ${r.barcode || '-'}</div></td>
+           <td class="py-2.5 px-3 text-center font-black text-slate-700">${r.qty_perubahan}</td>
+           <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">${r.referensi || '-'}</td>
+         </tr>`;
+       }).join('');
+     } catch (err) {
+       tb.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">Gagal memuat: ' + err.message + '</td></tr>';
+     }
+   }
