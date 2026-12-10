@@ -4138,6 +4138,133 @@
           </div>
         </section>
 
+        <!-- ========================================================================= -->
+        <!-- TAB: RETUR SUPPLIER & BAD STOCK (BARANG RUSAK / EXPIRED)                  -->
+        <!-- ========================================================================= -->
+        <section id="tab-retur-badstock" style="display: none;" class="space-y-4">
+
+          <!-- RINGKASAN NILAI -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-rose-50 p-4 rounded-3xl border border-rose-200">
+              <p class="text-[10px] font-extrabold text-rose-600 uppercase">Total Kerugian Bad Stock</p>
+              <h3 id="returSumBadStock" class="text-lg sm:text-2xl font-black font-mono text-rose-800 mt-1">Rp 0</h3>
+            </div>
+            <div class="bg-amber-50 p-4 rounded-3xl border border-amber-200">
+              <p class="text-[10px] font-extrabold text-amber-700 uppercase">Total Klaim Retur Supplier</p>
+              <h3 id="returSumRetur" class="text-lg sm:text-2xl font-black font-mono text-amber-800 mt-1">Rp 0</h3>
+            </div>
+          </div>
+
+          <!-- FORM INPUT RETUR / BAD STOCK -->
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="border-b pb-3">
+              <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-rotate-left text-rose-600"></i> Catat Bad Stock & Retur Supplier
+              </h2>
+              <p class="text-[11px] text-slate-500">Otomatis memotong stok di Master Barang dan mencatat jejak di Kartu Stok.</p>
+            </div>
+
+            <form onsubmit="simpanBadStockRetur(event)" class="space-y-4 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Toko *</label>
+                  <select id="returUnitToko" class="w-full p-2.5 bg-slate-50 border rounded-xl font-black text-slate-800">
+                    <option value="Gudang Pusat">Gudang Pusat (DC)</option>
+                    <option value="Banin">Islam Mart Banin</option>
+                    <option value="Banat">Islam Mart Banat</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Jenis Pencatatan *</label>
+                  <select id="returJenis" class="w-full p-2.5 bg-rose-50 border border-rose-200 rounded-xl font-black text-rose-800">
+                    <option value="BAD_STOCK">Bad Stock (Rusak / Expired / Pecah)</option>
+                    <option value="RETUR_SUPPLIER">Retur ke Supplier (Klaim Tukar/Potong Nota)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal *</label>
+                  <input type="date" id="returTanggal" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-slate-800">
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-700 uppercase text-[10px] mb-1">Scan Barcode / Cari Barang (Enter) *</label>
+                <input type="text" id="returScanInput" onkeypress="cariBarangRetur(event)" placeholder="Ketik barcode atau nama barang lalu tekan Enter..."
+                  class="w-full px-4 py-3 bg-rose-50/40 border-2 border-rose-200 rounded-2xl text-xs sm:text-sm font-bold outline-none focus:bg-white focus:border-rose-500">
+                <p id="returBarangTerpilih" class="text-[11px] font-black text-emerald-700 mt-1.5">Belum ada barang dipilih</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Jumlah (Qty) *</label>
+                  <input type="number" id="returQty" min="1" value="1" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-black text-center text-base">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Supplier (Opsional)</label>
+                  <input type="text" id="returSupplier" placeholder="Nama supplier..." class="w-full p-2.5 bg-slate-50 border rounded-xl font-semibold">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Alasan / Keterangan *</label>
+                  <input type="text" id="returAlasan" required placeholder="Contoh: Kemasan bocor / Expired Des 2026" class="w-full p-2.5 bg-slate-50 border rounded-xl font-semibold">
+                </div>
+              </div>
+
+              <div class="flex justify-end pt-2 border-t">
+                <button type="submit" class="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shadow-lg active:scale-95 transition flex items-center gap-2">
+                  <i class="fa-solid fa-check-circle"></i> SIMPAN & POTONG STOK
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- RIWAYAT RETUR & BAD STOCK -->
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <h3 class="text-sm font-black text-slate-800">Riwayat Bad Stock & Retur</h3>
+              <div class="flex flex-wrap gap-2">
+                <select id="returFilterUnit" onchange="loadRiwayatRetur()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="ALL">Semua Unit</option>
+                  <option value="Gudang Pusat">Gudang Pusat</option>
+                  <option value="Banin">Banin</option>
+                  <option value="Banat">Banat</option>
+                </select>
+                <select id="returFilterJenis" onchange="loadRiwayatRetur()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="ALL">Semua Jenis</option>
+                  <option value="BAD_STOCK">Hanya Bad Stock</option>
+                  <option value="RETUR_SUPPLIER">Hanya Retur Supplier</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[600px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3">Tanggal</th>
+                    <th class="py-2.5 px-3">Jenis</th>
+                    <th class="py-2.5 px-3">Barang</th>
+                    <th class="py-2.5 px-3 text-center">Qty</th>
+                    <th class="py-2.5 px-3 text-right">Nilai Modal</th>
+                    <th class="py-2.5 px-3">Alasan & Petugas</th>
+                  </tr>
+                </thead>
+                <tbody id="returHistoryTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- MODAL PILIH BARANG GANDA RETUR -->
+          <div id="returPilihBarangModal" style="display: none;" class="fixed inset-0 bg-slate-900/80 z-[80] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[80vh]">
+              <div class="p-4 border-b flex justify-between items-center bg-rose-50 rounded-t-3xl">
+                <h3 class="font-black text-rose-900 text-sm">Pilih Barang:</h3>
+                <button onclick="document.getElementById('returPilihBarangModal').style.display='none'" class="text-rose-500 font-bold text-xs">Batal</button>
+              </div>
+              <div id="returPilihBarangList" class="p-4 overflow-y-auto custom-scrollbar space-y-2"></div>
+            </div>
+          </div>
+        </section>
+
       </div>
     </main>
 
@@ -4198,6 +4325,12 @@
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-indigo-600 focus:text-indigo-600 transition-colors">
               <i class="fa-solid fa-arrows-left-right-to-line text-[13px] sm:text-xl"></i>
               <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Mutasi DC</span>
+            </button>
+
+            <button id="btnNavBtmRetur" onclick="switchTab('retur-badstock')" style="display: none;"
+              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
+              <i class="fa-solid fa-rotate-left text-[13px] sm:text-xl"></i>
+              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Retur/BS</span>
             </button>
 
             <button id="btnNavBtmPO" onclick="switchTab('order-create')"
@@ -5626,11 +5759,12 @@
    </div>
  </div>
 
-     <script src="app.js"></script>
+    <script src="app.js"></script>
     <script src="pos.js"></script>
     <script src="pembelian.js"></script>
     <script src="keuangan.js"></script>
     <script src="mutasi.js"></script>
+    <script src="retur.js"></script>
       
 
      
