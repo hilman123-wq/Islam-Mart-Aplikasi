@@ -264,10 +264,20 @@ async function loadLaporanLabaRugi() {
       .lte('tanggal', endDate);
     if (unit !== 'ALL') qSO = qSO.eq('unit_toko', unit);
 
-    const [resPos, resBiaya, resSO] = await Promise.all([qPos, qBiaya, qSO]);
+    // D. Tarik Kerugian Bad Stock (Barang Rusak / Expired)
+    let qBS = supaClient
+      .from('bad_stock_retur')
+      .select('total_nilai')
+      .eq('jenis', 'BAD_STOCK')
+      .gte('tanggal', startDate)
+      .lte('tanggal', endDate);
+    if (unit !== 'ALL') qBS = qBS.eq('unit_toko', unit);
+
+    const [resPos, resBiaya, resSO, resBS] = await Promise.all([qPos, qBiaya, qSO, qBS]);
     if (resPos.error) throw resPos.error;
     if (resBiaya.error) throw resBiaya.error;
     if (resSO.error) throw resSO.error;
+    if (resBS.error) throw resBS.error;
 
     var omzetTunai = 0;
     var omzetNonTunai = 0;
@@ -287,14 +297,15 @@ async function loadLaporanLabaRugi() {
     var labaKotor = totalOmzet - totalHpp;
 
     var totalBiayaOps = (resBiaya.data || []).reduce((acc, b) => acc + (Number(b.nominal) || 0), 0);
+    var totalBadStock = (resBS.data || []).reduce((acc, r) => acc + (Number(r.total_nilai) || 0), 0);
     // Selisih SO negatif berarti rugi (mengurangi laba), positif berarti lebih (menambah)
     var totalSelisihSO = (resSO.data || []).reduce((acc, r) => acc + (Number(r.total_kerugian) || 0), 0);
 
-    var labaBersih = labaKotor - totalBiayaOps + totalSelisihSO;
+    var labaBersih = labaKotor - totalBiayaOps - totalBadStock + totalSelisihSO;
 
     window.lastLabaRugiData = {
       bulan, unit, omzetTunai, omzetNonTunai, totalOmzet,
-      totalHpp, labaKotor, totalBiayaOps, totalSelisihSO, labaBersih
+      totalHpp, labaKotor, totalBiayaOps, totalBadStock, totalSelisihSO, labaBersih
     };
 
     document.getElementById('lrOmzetCard').innerText = 'Rp ' + totalOmzet.toLocaleString('id-ID');
@@ -308,6 +319,7 @@ async function loadLaporanLabaRugi() {
       <tr><td class="py-3 px-4 text-rose-600">(-) Harga Pokok Penjualan (HPP / Modal Barang)</td><td class="py-3 px-4 text-right font-mono text-rose-600">-Rp ${totalHpp.toLocaleString('id-ID')}</td></tr>
       <tr class="bg-blue-50 font-black text-blue-900"><td class="py-3 px-4">LABA KOTOR</td><td class="py-3 px-4 text-right font-mono">Rp ${labaKotor.toLocaleString('id-ID')}</td></tr>
       <tr><td class="py-3 px-4 text-rose-600">(-) Total Biaya Operasional Toko</td><td class="py-3 px-4 text-right font-mono text-rose-600">-Rp ${totalBiayaOps.toLocaleString('id-ID')}</td></tr>
+      <tr><td class="py-3 px-4 text-rose-600">(-) Kerugian Bad Stock (Rusak / Expired)</td><td class="py-3 px-4 text-right font-mono text-rose-600">-Rp ${totalBadStock.toLocaleString('id-ID')}</td></tr>
       <tr><td class="py-3 px-4 ${totalSelisihSO < 0 ? 'text-rose-600' : 'text-emerald-600'}">(+/-) Selisih Stock Opname (Diterapkan)</td><td class="py-3 px-4 text-right font-mono ${totalSelisihSO < 0 ? 'text-rose-600' : 'text-emerald-600'}">${totalSelisihSO >= 0 ? '+' : '-'}Rp ${Math.abs(totalSelisihSO).toLocaleString('id-ID')}</td></tr>
       <tr class="bg-emerald-100 font-black text-emerald-950 text-sm"><td class="py-3.5 px-4">LABA BERSIH PERIODE ${bulan}</td><td class="py-3.5 px-4 text-right font-mono">${labaBersih < 0 ? '-Rp ' : 'Rp '}${Math.abs(labaBersih).toLocaleString('id-ID')}</td></tr>
     `;
@@ -326,6 +338,7 @@ function exportLabaRugiExcel() {
     { 'Komponen': 'Harga Pokok Penjualan (HPP)', 'Nominal (Rp)': -d.totalHpp },
     { 'Komponen': 'LABA KOTOR', 'Nominal (Rp)': d.labaKotor },
     { 'Komponen': 'Biaya Operasional Toko', 'Nominal (Rp)': -d.totalBiayaOps },
+    { 'Komponen': 'Kerugian Bad Stock (Rusak / Expired)', 'Nominal (Rp)': -d.totalBadStock },
     { 'Komponen': 'Selisih Stock Opname (Diterapkan)', 'Nominal (Rp)': d.totalSelisihSO },
     { 'Komponen': 'LABA BERSIH', 'Nominal (Rp)': d.labaBersih }
   ];
