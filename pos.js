@@ -186,6 +186,11 @@ function tampilkanModalPilihBarangPOS(list) {
 
 // 3. MANAJEMEN KERANJANG POS
 function tambahKeKeranjangPOS(barang) {
+  var stokSaatIni = Number(barang.qty) || 0;
+  if (stokSaatIni <= 0) {
+    return showToast('Stok "' + barang.nama + '" kosong (0)! Tidak bisa dijual.', 'error');
+  }
+
   var keys = Object.keys(barang);
   var modalKey = keys.find(k => k.toLowerCase().includes('modal') || k.toLowerCase().includes('beli') || k.toLowerCase() === 'hpp');
   var jualKey = keys.find(k => k.toLowerCase().includes('jual') || k.toLowerCase() === 'harga');
@@ -196,6 +201,9 @@ function tambahKeKeranjangPOS(barang) {
 
   var idx = window.posCart.findIndex(x => x.barcode === bc);
   if (idx >= 0) {
+    if (window.posCart[idx].qty + 1 > stokSaatIni) {
+      return showToast('Stok maksimal hanya ' + stokSaatIni + ' pcs!', 'error');
+    }
     window.posCart[idx].qty += 1;
     window.posCart[idx].subtotal = window.posCart[idx].qty * window.posCart[idx].harga_jual;
   } else {
@@ -203,6 +211,7 @@ function tambahKeKeranjangPOS(barang) {
       barcode: bc,
       nama: barang.nama,
       qty: 1,
+      stok_awal: stokSaatIni,
       harga_modal: hModal,
       harga_jual: hJual,
       subtotal: hJual
@@ -213,11 +222,15 @@ function tambahKeKeranjangPOS(barang) {
 
 function ubahQtyPOS(idx, delta) {
   if (!window.posCart[idx]) return;
-  window.posCart[idx].qty += delta;
-  if (window.posCart[idx].qty <= 0) {
+  var item = window.posCart[idx];
+  if (delta > 0 && item.stok_awal !== undefined && (item.qty + delta) > Number(item.stok_awal)) {
+    return showToast('Stok maksimal hanya ' + item.stok_awal + ' pcs!', 'error');
+  }
+  item.qty += delta;
+  if (item.qty <= 0) {
     window.posCart.splice(idx, 1);
   } else {
-    window.posCart[idx].subtotal = window.posCart[idx].qty * window.posCart[idx].harga_jual;
+    item.subtotal = item.qty * item.harga_jual;
   }
   renderKeranjangPOS();
 }
@@ -595,7 +608,7 @@ function updateHoldBadgePOS() {
 }
 
 function tundaTransaksiPOS() {
-  if (!window.posMainCart || window.posMainCart.length === 0) {
+  if (!window.posCart || window.posCart.length === 0) {
     return showToast('Keranjang kosong, tidak ada yang ditunda.', 'info');
   }
   var label = prompt('Catatan penundaan (contoh: Santri ambil sabun dulu):', 'Antrean Tunda');
@@ -606,12 +619,12 @@ function tundaTransaksiPOS() {
     id: 'HOLD-' + Date.now().toString().slice(-4),
     waktu: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
     label: label || 'Tanpa Catatan',
-    cart: JSON.parse(JSON.stringify(window.posMainCart))
+    cart: JSON.parse(JSON.stringify(window.posCart))
   });
   localStorage.setItem('ISLAMMART_POS_HOLD', JSON.stringify(list));
 
-  window.posMainCart = [];
-  if (typeof renderPosCart === 'function') renderPosCart();
+  window.posCart = [];
+  renderKeranjangPOS();
   updateHoldBadgePOS();
   showToast('Transaksi ditunda! Silakan layani pembeli berikutnya.', 'success');
 }
@@ -627,11 +640,11 @@ function bukaDaftarTundaPOS() {
   var idx = parseInt(idxStr, 10) - 1;
   if (isNaN(idx) || !list[idx]) return showToast('Nomor tidak valid!', 'error');
 
-  window.posMainCart = list[idx].cart;
+  window.posCart = list[idx].cart;
   list.splice(idx, 1);
   localStorage.setItem('ISLAMMART_POS_HOLD', JSON.stringify(list));
 
-  if (typeof renderPosCart === 'function') renderPosCart();
+  renderKeranjangPOS();
   updateHoldBadgePOS();
   showToast('Keranjang berhasil dipanggil kembali!', 'success');
 }

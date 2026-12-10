@@ -3319,19 +3319,7 @@
         <!-- ========================================================================= -->
         <!-- TAB: POINT OF SALES (POS KASIR UTAMA) -->
         <!-- ========================================================================= -->
-         <button type="button" id="btnPosOfflineSync" onclick="syncAntreanOfflinePOS()" style="display: none;"
-                class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow animate-pulse">
-                <i class="fa-solid fa-cloud-arrow-up"></i> <span>Sync Offline (<span id="posOfflineCount">0</span>)</span>
-              </button>
-              <button type="button" onclick="tundaTransaksiPOS()"
-                class="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition">
-                <i class="fa-solid fa-pause"></i> <span>Tunda</span>
-              </button>
-              <button type="button" onclick="bukaDaftarTundaPOS()"
-                class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition">
-                <i class="fa-solid fa-clock-rotate-left"></i> <span>Panggil (<span id="posHoldCount">0</span>)</span>
-              </button>
-        <section id="tab-pos-kasir" style="display: none;" class="space-y-4">
+          <section id="tab-pos-kasir" style="display: none;" class="space-y-4">
 
           <!-- HEADER STATUS SHIFT AKTIF -->
           <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
@@ -3348,6 +3336,18 @@
               </div>
             </div>
             <div class="flex items-center gap-2">
+              <button type="button" id="btnPosOfflineSync" onclick="syncAntreanOfflinePOS()" style="display: none;"
+                class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow animate-pulse">
+                <i class="fa-solid fa-cloud-arrow-up"></i> <span>Sync Offline (<span id="posOfflineCount">0</span>)</span>
+              </button>
+              <button type="button" onclick="tundaTransaksiPOS()"
+                class="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-pause"></i> <span>Tunda</span>
+              </button>
+              <button type="button" onclick="bukaDaftarTundaPOS()"
+                class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-clock-rotate-left"></i> <span>Panggil (<span id="posHoldCount">0</span>)</span>
+              </button>
               <button type="button" onclick="bukaRiwayatShiftPOS()"
                 class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-receipt"></i> <span>Riwayat Shift</span>
