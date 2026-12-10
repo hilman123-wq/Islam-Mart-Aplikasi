@@ -9040,17 +9040,24 @@
         document.getElementById('soBelumSOModal').style.display = 'flex';
 
         try {
-          // 1. Ambil seluruh master barang (hingga 5000 item)
-          const { data: allMaster, error: errM } = await supaClient
-            .from('master_barang')
-            .select('*')
-            .range(0, 4999);
-          if (errM) throw errM;
+          // 1. Ambil SELURUH master barang khusus unit ini (bypass limit 1000 Supabase)
+          let masterUnit = [];
+          let start = 0;
+          let limit = 1000;
+          let hasMore = true;
 
-          var masterUnit = (allMaster || []).filter(b => {
-            var valUnit = String(b.im || b.unit || b.toko || b.unit_toko || b.cabang || '').toLowerCase();
-            return valUnit.includes(filterUnit.toLowerCase());
-          });
+          while (hasMore) {
+            const { data: batch, error: errM } = await supaClient
+              .from('master_barang')
+              .select('id, barcode, nama, kategori, qty, im')
+              .ilike('im', `%${filterUnit}%`)
+              .range(start, start + limit - 1);
+            if (errM) throw errM;
+
+            masterUnit = masterUnit.concat(batch || []);
+            if (!batch || batch.length < limit) hasMore = false;
+            else start += limit;
+          }
 
           // 2. Ambil daftar barcode yang SUDAH di-SO (Pending) di unit ini
           const { data: sudahSO, error: errS } = await supaClient
