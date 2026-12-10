@@ -568,6 +568,8 @@
           }
         }
 
+        if (btmStaf && (isAdmin || isKepalaAdmin)) btmStaf.style.display = 'flex';
+
         updateMobileMoreMenu();
         loadCriteriaAndBuildForms();
         loadUsersForDropdowns();
@@ -1062,7 +1064,8 @@
 
         if ((isKepalaAdmin || isAdmin) && tabDash) {
           var adminHtml = '<div id="kepalaAdminDashboard" class="space-y-4 mt-6 mb-2 border-t border-slate-200 pt-6">' +
-            '<h3 class="text-xs font-black uppercase tracking-wider text-amber-700 flex items-center gap-2"><i class="fa-solid fa-list-check"></i> Kelola Indikator Ceklis & Evaluasi Divisi (Khusus Admin)</h3>' +
+          '<div onclick="switchTab(\'user-management\')" class="bg-white p-4 rounded-3xl border-2 border-purple-300 hover:border-purple-600 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-users-gear"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola Karyawan (Staf)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah akun Gudang Pusat (DC), Kasir, & atur role.</p></div></div>' +  
+          '<h3 class="text-xs font-black uppercase tracking-wider text-amber-700 flex items-center gap-2"><i class="fa-solid fa-list-check"></i> Kelola Indikator Ceklis & Evaluasi Divisi (Khusus Admin)</h3>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">' +
             '<div onclick="switchTab(\'clhk-form\')" class="bg-white p-4 rounded-3xl border-2 border-amber-200 hover:border-amber-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-cash-register"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHK (Kasir)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Kasir.</p></div></div>' +
             '<div onclick="switchTab(\'clhg-form\')" class="bg-white p-4 rounded-3xl border-2 border-blue-200 hover:border-blue-500 transition cursor-pointer flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-warehouse"></i></div><div><h4 class="text-xs font-black text-slate-800">Kelola CLHG (Gudang)</h4><p class="text-[10px] text-slate-500 mt-0.5">Tambah, edit, & hapus indikator ceklis Gudang.</p></div></div>' +
