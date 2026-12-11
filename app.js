@@ -1514,7 +1514,7 @@
           harga_beli: Number(document.getElementById('itemFormHargaBeli').value) || 0,
           harga_jual: Number(document.getElementById('itemFormHargaJual').value) || 0,
           supplier: document.getElementById('itemFormSupplier').value.trim(),
-          gambar: document.getElementById('itemFormGambar').value.trim()
+          gambar: document.getElementById('itemFormGambar').value.trim(),
           min_qty_grosir: Number(document.getElementById('itemFormMinGrosir') ? document.getElementById('itemFormMinGrosir').value : 0) || 0,
           harga_grosir: Number(document.getElementById('itemFormHargaGrosir') ? document.getElementById('itemFormHargaGrosir').value : 0) || 0,
         };
