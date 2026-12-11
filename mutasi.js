@@ -293,7 +293,9 @@ async function loadRiwayatMutasi() {
       var isDikirim = m.status === 'Dikirim';
       var badge = isDikirim
         ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🚚 Dikirim</span>'
-        : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>'; <button type="button" onclick="cetakSuratJalanMutasi('${m.id}')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold mr-1" title="Cetak Surat Jalan A4"><i class="fa-solid fa-print"></i> SJ</button>
+        : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>';
+
+      var btnCetak = `<button type="button" onclick="cetakSuratJalanMutasi('${m.id}')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold mr-1" title="Cetak Surat Jalan A4"><i class="fa-solid fa-print"></i> SJ</button>`;
 
       // Tombol Terima hanya untuk Cabang tujuan atau Admin (DC hanya memantau)
       var bolehTerima = scope.isAdmin || (!scope.isDC && m.unit_tujuan === scope.unitCabang);
@@ -309,7 +311,7 @@ async function loadRiwayatMutasi() {
         <td class="py-3 px-3 text-center font-black text-slate-800">${m.total_qty} Pcs <span class="text-[10px] text-slate-400 font-normal">(${(m.items || []).length} item)</span></td>
         <td class="py-3 px-3 text-slate-600 text-[11px]">${m.catatan || '-'}<div class="text-[9px] text-slate-400">Kirim: ${m.petugas_kirim || '-'}</div></td>
         <td class="py-3 px-3 text-center">${badge}</td>
-        <td class="py-3 px-3 text-center">${btnTerima}</td>
+        <td class="py-3 px-3 text-center">${btnCetak}${btnTerima}</td>
       </tr>`;
     }).join('');
   } catch (err) {
@@ -409,6 +411,59 @@ function muatDariSaranDC(cabangTujuan, listSaran) {
 }
 
 // =========================================================================
+// 1. TERIMA DATA 1-KLIK DARI SARAN KIRIM DC (ANALITIK)
+// =========================================================================
+async function muatDariSaranDC(cabangTujuan, listSaran) {
+  showLoading('Memuat barang dari Gudang Pusat (DC)...');
+  try {
+    var barcodes = listSaran.map(s => String(s.barcode || '').trim()).filter(Boolean);
+    const { data: dcItems } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', 'Gudang Pusat')
+      .in('barcode', barcodes);
+
+    var dcMap = {};
+    (dcItems || []).forEach(b => {
+      dcMap[String(b.barcode || '').trim()] = b;
+    });
+
+    hideLoading();
+    switchTab('mutasi-stok');
+    if (typeof switchMutasiSubTab === 'function') switchMutasiSubTab('kirim');
+
+    if (document.getElementById('mutasiUnitAsal')) document.getElementById('mutasiUnitAsal').value = 'Gudang Pusat';
+    if (document.getElementById('mutasiUnitTujuan')) document.getElementById('mutasiUnitTujuan').value = cabangTujuan;
+    if (document.getElementById('mutasiCatatan')) document.getElementById('mutasiCatatan').value = 'Auto-Replenishment dari Saran Kirim DC';
+
+    window.mutasiCart = [];
+    listSaran.forEach(s => {
+      var bc = String(s.barcode || '').trim();
+      var ref = dcMap[bc];
+      if (ref && Number(ref.qty) > 0) {
+        window.mutasiCart.push({
+          id: ref.id,
+          barcode: ref.barcode || '',
+          nama: ref.nama,
+          kategori: ref.kategori || 'Lainnya',
+          harga_beli: Number(ref.harga_beli) || 0,
+          harga_jual: Number(ref.harga_jual) || 0,
+          supplier: ref.supplier || '',
+          stok_asal: Number(ref.qty) || 0,
+          qty: Math.min(Number(s.saran_kirim) || 1, Number(ref.qty))
+        });
+      }
+    });
+
+    renderMutasiCart();
+    showToast(`${window.mutasiCart.length} barang otomatis masuk keranjang Mutasi DC!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal memuat ke mutasi: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
 // 2. CETAK SURAT JALAN MUTASI DC (A4 RESMI BERTANDA TANGAN)
 // =========================================================================
 async function cetakSuratJalanMutasi(mutasiId) {
@@ -421,16 +476,11 @@ async function cetakSuratJalanMutasi(mutasiId) {
       .single();
     if (errH) throw errH;
 
-    const { data: items, error: errI } = await supaClient
-      .from('mutasi_stok_items')
-      .select('*')
-      .eq('mutasi_id', mutasiId);
-    if (errI) throw errI;
-
+    var items = hdr.items || [];
     hideLoading();
 
     var totalQty = 0;
-    var rowsHtml = (items || []).map((it, idx) => {
+    var rowsHtml = items.map((it, idx) => {
       var q = Number(it.qty) || 0;
       totalQty += q;
       return `
