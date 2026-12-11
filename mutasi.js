@@ -145,7 +145,9 @@ function tambahKeCartMutasi(b) {
       harga_jual: Number(b.harga_jual) || 0,
       supplier: b.supplier || '',
       stok_asal: stokTersedia,
-      qty: 1
+      qty: 1,
+      lokasi_rak: b.lokasi_rak || '',
+      isi_per_dus: Number(b.isi_per_dus) || 1,
     });
   }
   renderMutasiCart();
@@ -184,9 +186,22 @@ function renderMutasiCart() {
   tb.innerHTML = window.mutasiCart.map((it, idx) => {
     totalQty += Number(it.qty);
     return `<tr class="hover:bg-slate-50">
-      <td class="py-2.5 px-3"><div class="font-black text-slate-800">${it.nama}</div><div class="text-[10px] font-mono text-slate-500">${it.barcode || '-'}</div></td>
+      <td class="py-2.5 px-3">
+        <div class="font-black text-slate-800">${it.nama}</div>
+        <div class="text-[10px] font-mono text-slate-500 flex items-center gap-1.5 mt-0.5">
+          <span>${it.barcode || '-'}</span>
+          ${it.lokasi_rak ? `<span class="px-1.5 py-0.2 bg-indigo-100 text-indigo-800 rounded font-black">${it.lokasi_rak}</span>` : ''}
+        </div>
+      </td>
       <td class="py-2.5 px-2 text-center font-bold text-slate-500">${it.stok_asal}</td>
       <td class="py-2.5 px-2 text-center">
+        <div class="flex items-center justify-center gap-1">
+          <input type="number" min="1" max="${it.stok_asal}" value="${it.qty}" onchange="ubahQtyMutasi(${idx}, this.value)"
+            class="w-16 p-1.5 bg-indigo-50 border border-indigo-200 rounded-lg text-center font-black text-indigo-800">
+          <button type="button" onclick="inputDusMutasi(${idx})" title="Hitung pakai Dus/Karton"
+            class="px-1.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[10px] font-black">Dus</button>
+        </div>
+      </td>
         <input type="number" min="1" max="${it.stok_asal}" value="${it.qty}" onchange="ubahQtyMutasi(${idx}, this.value)"
           class="w-16 p-1.5 bg-indigo-50 border border-indigo-200 rounded-lg text-center font-black text-indigo-800">
       </td>
@@ -477,6 +492,7 @@ async function cetakSuratJalanMutasi(mutasiId) {
     if (errH) throw errH;
 
     var items = hdr.items || [];
+    items = [...items].sort((a, b) => String(a.lokasi_rak || 'ZZZ').localeCompare(String(b.lokasi_rak || 'ZZZ')));
     hideLoading();
 
     var totalQty = 0;
@@ -588,4 +604,17 @@ async function cetakSuratJalanMutasi(mutasiId) {
     hideLoading();
     showToast('Gagal mencetak Surat Jalan: ' + err.message, 'error');
   }
+}
+
+function inputDusMutasi(idx) {
+  var it = window.mutasiCart[idx];
+  if (!it) return;
+  var jmlDus = prompt(`Kirim "${it.nama}" berapa Dus/Karton?`, '1');
+  if (!jmlDus) return;
+  var isiPerDus = prompt(`1 Dus isi berapa Pcs?`, String(it.isi_per_dus || 12));
+  if (!isiPerDus) return;
+
+  var totalPcs = (parseInt(jmlDus, 10) || 0) * (parseInt(isiPerDus, 10) || 1);
+  if (totalPcs <= 0) return;
+  ubahQtyMutasi(idx, totalPcs);
 }

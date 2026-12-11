@@ -179,8 +179,12 @@ function renderDaftarBeli() {
           <div class="text-[10px] font-mono text-slate-400">${it.barcode}</div>
         </td>
         <td class="py-2.5 px-2 text-center">
-          <input type="number" min="1" value="${it.qty}" onchange="updateItemBeli(${idx}, 'qty', this.value)"
-            class="w-20 p-1.5 bg-slate-50 border rounded-lg text-center font-black text-slate-800">
+          <div class="flex items-center justify-center gap-1">
+            <input type="number" min="1" value="${it.qty}" onchange="updateItemBeli(${idx}, 'qty', this.value)"
+              class="w-16 p-1.5 bg-slate-50 border rounded-lg text-center font-black text-slate-800">
+            <button type="button" onclick="hitungDusPembelian(${idx})" title="Input pakai Dus/Karton"
+              class="px-1.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[10px] font-black">Dus</button>
+          </div>
         </td>
         <td class="py-2.5 px-2 text-right">
           <input type="number" min="0" value="${it.harga_beli}" onchange="updateItemBeli(${idx}, 'harga_beli', this.value)"
@@ -354,4 +358,29 @@ async function lunasiFakturPembelian(id, noFaktur) {
     hideLoading();
     showToast('Gagal: ' + err.message, 'error');
   }
+}
+
+// =========================================================================
+// KONVERSI DUS / KARTON -> PCS + HITUNG HPP SATUAN OTOMATIS (RECEIVING DC)
+// =========================================================================
+function hitungDusPembelian(idx) {
+  var it = window.beliCart[idx];
+  if (!it) return;
+
+  var jmlDus = prompt(`Barang masuk "${it.nama}" berapa Dus/Karton?`, '1');
+  if (!jmlDus) return;
+  var isiDus = prompt(`1 Dus isi berapa Pcs?`, String(it.isi_per_dus || 24));
+  if (!isiDus) return;
+  var hargaDus = prompt(`Harga beli per 1 Dus (Rp)? (Kosongkan jika tidak ubah harga)`, '');
+
+  var totalPcs = (parseInt(jmlDus, 10) || 0) * (parseInt(isiDus, 10) || 1);
+  if (totalPcs <= 0) return;
+
+  it.qty = totalPcs;
+  if (hargaDus && Number(hargaDus) > 0) {
+    it.harga_beli = Math.round(Number(hargaDus) / (parseInt(isiDus, 10) || 1));
+  }
+  it.subtotal = it.qty * (Number(it.harga_beli) || 0);
+  if (typeof renderDaftarBeli === 'function') renderDaftarBeli();
+  showToast(`Terkonversi: ${jmlDus} Dus × ${isiDus} = ${totalPcs} Pcs`, 'success');
 }

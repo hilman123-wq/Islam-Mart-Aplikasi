@@ -1501,6 +1501,8 @@
         openModal('itemFormModal');
         if (document.getElementById('itemFormMinGrosir')) document.getElementById('itemFormMinGrosir').value = '0';
         if (document.getElementById('itemFormHargaGrosir')) document.getElementById('itemFormHargaGrosir').value = '0';
+        if (document.getElementById('itemFormLokasiRak')) document.getElementById('itemFormLokasiRak').value = item ? (item.lokasi_rak || '') : '';
+        if (document.getElementById('itemFormIsiDus')) document.getElementById('itemFormIsiDus').value = item ? (item.isi_per_dus || 1) : 1;
       }
 
       function openEditItemModal(it) {
@@ -1523,6 +1525,8 @@
           gambar: document.getElementById('itemFormGambar').value.trim(),
           min_qty_grosir: Number(document.getElementById('itemFormMinGrosir') ? document.getElementById('itemFormMinGrosir').value : 0) || 0,
           harga_grosir: Number(document.getElementById('itemFormHargaGrosir') ? document.getElementById('itemFormHargaGrosir').value : 0) || 0,
+          lokasi_rak: (document.getElementById('itemFormLokasiRak')?.value || '').trim().toUpperCase(),
+          isi_per_dus: Math.max(1, parseInt(document.getElementById('itemFormIsiDus')?.value, 10) || 1),
         };
 
         showLoading('Menyimpan data barang...');
