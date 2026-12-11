@@ -300,13 +300,17 @@ async function loadRiwayatPembelian() {
         <td class="py-3 px-3 text-right font-mono font-black text-blue-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</td>
         <td class="py-3 px-3 text-center">${badgeStatus}</td>
         <td class="py-3 px-3 text-center">
-          <div class="flex items-center justify-center gap-1.5">
-            <button type="button" class="btn-detail px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold">Detail</button>
-            ${!isLunas ? `<button type="button" onclick="lunasiFakturPembelian('${f.id}', '${f.no_faktur}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold">Lunasi</button>` : ''}
+          <div class="flex items-center justify-center gap-1">
+            <button type="button" class="btn-detail px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold">Detail</button>
+            ${!isLunas ? `<button type="button" onclick="lunasiFakturPembelian('${f.id}', '${f.no_faktur}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold">Lunasi</button>` : ''}
+            <button type="button" class="btn-edit px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[10px] font-bold" title="Edit Faktur"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="btn-hapus px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[10px] font-bold" title="Hapus Faktur"><i class="fa-solid fa-trash-can"></i></button>
           </div>
         </td>
       `;
       tr.querySelector('.btn-detail').onclick = () => tampilkanDetailFaktur(f);
+      tr.querySelector('.btn-edit').onclick = () => editFakturPembelian(f);
+      tr.querySelector('.btn-hapus').onclick = () => hapusFakturPembelian(f);
       tb.appendChild(tr);
     });
   } catch (err) {
@@ -383,4 +387,104 @@ function hitungDusPembelian(idx) {
   it.subtotal = it.qty * (Number(it.harga_beli) || 0);
   if (typeof renderDaftarBeli === 'function') renderDaftarBeli();
   showToast(`Terkonversi: ${jmlDus} Dus × ${isiDus} = ${totalPcs} Pcs`, 'success');
+}
+
+// =========================================================================
+// HELPER ROLLBACK STOK & HAPUS FAKTUR PEMBELIAN
+// =========================================================================
+async function rollbackDanHapusFaktur(f, labelAksi) {
+  var items = f.pembelian_items || [];
+  for (var it of items) {
+    var qtyMasuk = Number(it.qty) || 0;
+    if (qtyMasuk <= 0) continue;
+
+    let findQ = supaClient.from('master_barang').select('id, qty').eq('im', f.unit_toko);
+    if (it.barcode) findQ = findQ.eq('barcode', it.barcode);
+    else findQ = findQ.eq('nama', it.nama_barang || it.nama);
+
+    const { data: brgList } = await findQ.limit(1);
+    if (brgList && brgList.length > 0) {
+      var brg = brgList[0];
+      var stokBaru = Math.max(0, (Number(brg.qty) || 0) - qtyMasuk);
+      await supaClient.from('master_barang').update({ qty: stokBaru }).eq('id', brg.id);
+
+      if (typeof catatKartuStok === 'function') {
+        await catatKartuStok({
+          unit_toko: f.unit_toko,
+          barcode: it.barcode || '',
+          nama_barang: it.nama_barang || it.nama || '-',
+          jenis_mutasi: labelAksi,
+          qty_perubahan: -qtyMasuk,
+          stok_akhir: stokBaru,
+          referensi: f.no_faktur
+        });
+      }
+    }
+  }
+
+  // Hapus item faktur & header faktur
+  await supaClient.from('pembelian_items').delete().eq('faktur_id', f.id);
+  const { error: errDel } = await supaClient.from('pembelian_faktur').delete().eq('id', f.id);
+  if (errDel) throw errDel;
+}
+
+async function hapusFakturPembelian(f) {
+  if (!confirm(`Hapus Faktur ${f.no_faktur} (${f.supplier})?\nStok barang di ${f.unit_toko} akan otomatis dikurangi kembali sesuai isi faktur.`)) return;
+
+  showLoading('Menghapus faktur & mengembalikan stok...');
+  try {
+    await rollbackDanHapusFaktur(f, 'HAPUS PEMBELIAN');
+    hideLoading();
+    showToast(`Faktur ${f.no_faktur} berhasil dihapus & stok dikembalikan!`, 'success');
+    if (typeof recordSystemLog === 'function') {
+      recordSystemLog('HAPUS PEMBELIAN', `Hapus faktur ${f.no_faktur} (${f.supplier}) - ${f.unit_toko}`);
+    }
+    window.isMasterLoaded = false;
+    loadRiwayatPembelian();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menghapus faktur: ' + err.message, 'error');
+  }
+}
+
+async function editFakturPembelian(f) {
+  if (!confirm(`Edit Faktur ${f.no_faktur}?\nFaktur akan ditarik ke Form Input (stok sementara dikembalikan) agar bisa Anda ubah lalu disimpan ulang.`)) return;
+
+  showLoading('Menyiapkan form edit faktur...');
+  try {
+    await rollbackDanHapusFaktur(f, 'EDIT PEMBELIAN');
+
+    // Isi kembali header form
+    document.getElementById('beliUnitToko').value = f.unit_toko || 'Gudang Pusat';
+    document.getElementById('beliNoFaktur').value = f.no_faktur || '';
+    document.getElementById('beliTanggal').value = f.tanggal || new Date().toISOString().split('T')[0];
+    document.getElementById('beliSupplier').value = f.supplier || '';
+    document.getElementById('beliMetodeBayar').value = f.metode_bayar || 'Tunai';
+    if (typeof onBeliMetodeChange === 'function') onBeliMetodeChange();
+    if (document.getElementById('beliJatuhTempo')) document.getElementById('beliJatuhTempo').value = f.jatuh_tempo || '';
+    document.getElementById('beliCatatan').value = f.catatan || '';
+
+    // Isi kembali keranjang barang
+    window.beliCart = (f.pembelian_items || []).map(it => {
+      var q = Number(it.qty) || 1;
+      var hb = Number(it.harga_beli) || 0;
+      return {
+        barcode: it.barcode || '',
+        nama: it.nama_barang || it.nama || '',
+        qty: q,
+        harga_beli: hb,
+        expired_date: it.expired_date || '',
+        subtotal: Number(it.subtotal) || (q * hb)
+      };
+    });
+
+    hideLoading();
+    window.isMasterLoaded = false;
+    renderDaftarBeli();
+    switchBeliSubTab('input');
+    showToast(`Faktur ${f.no_faktur} siap diedit. Jangan lupa klik SIMPAN setelah selesai!`, 'info');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal memuat edit faktur: ' + err.message, 'error');
+  }
 }
