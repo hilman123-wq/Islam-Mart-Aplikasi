@@ -130,7 +130,10 @@ function tambahKeDaftarBeli(barang) {
       qty: 1,
       harga_beli: hBeli,
       expired_date: '',
-      subtotal: hBeli
+      subtotal: hBeli,
+      harga_beli_lama: hBeli,
+      harga_jual: Number(barang.harga_jual) || 0,
+      isi_per_dus: Number(barang.isi_per_dus) || 1
     });
   }
   renderDaftarBeli();
@@ -139,7 +142,7 @@ function tambahKeDaftarBeli(barang) {
 function updateItemBeli(idx, field, val) {
   if (!window.beliCart[idx]) return;
   if (field === 'qty') {
-    window.beliCart[idx].qty = Math.max(1, parseInt(val) || 1);
+    window.beliCart[idx].qty = Math.max(1, parseInt(val, 10) || 1);
   } else if (field === 'harga_beli') {
     window.beliCart[idx].harga_beli = Math.max(0, Number(val) || 0);
   } else if (field === 'expired_date') {
@@ -160,10 +163,30 @@ function kosongkanDaftarBeli(silent) {
   renderDaftarBeli();
 }
 
+function hitungRingkasanFakturBeli() {
+  var bruto = window.beliCart.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+  var diskon = Number(document.getElementById('beliDiskonRp')?.value) || 0;
+  var ppnPersen = Number(document.getElementById('beliPpnPersen')?.value) || 0;
+  var ongkir = Number(document.getElementById('beliOngkirRp')?.value) || 0;
+  var setelahDiskon = Math.max(0, bruto - diskon);
+  var ppnRp = Math.round(setelahDiskon * (ppnPersen / 100));
+  var grandTotal = setelahDiskon + ppnRp + ongkir;
+  return { bruto, diskon, ppnPersen, ppnRp, ongkir, grandTotal };
+}
+
 function renderDaftarBeli() {
   var tb = document.getElementById('beliCartTableBody');
-  var grandTotal = window.beliCart.reduce((acc, it) => acc + it.subtotal, 0);
-  document.getElementById('beliGrandTotalDisplay').innerText = 'Rp ' + grandTotal.toLocaleString('id-ID');
+  var ringkasan = hitungRingkasanFakturBeli();
+
+  document.getElementById('beliGrandTotalDisplay').innerText = 'Rp ' + ringkasan.grandTotal.toLocaleString('id-ID');
+  var elBreak = document.getElementById('beliBreakdownText');
+  if (elBreak) {
+    var parts = [`Subtotal: Rp ${ringkasan.bruto.toLocaleString('id-ID')}`];
+    if (ringkasan.diskon > 0) parts.push(`Diskon: -Rp ${ringkasan.diskon.toLocaleString('id-ID')}`);
+    if (ringkasan.ppnRp > 0) parts.push(`PPN ${ringkasan.ppnPersen}%: +Rp ${ringkasan.ppnRp.toLocaleString('id-ID')}`);
+    if (ringkasan.ongkir > 0) parts.push(`Ongkir: +Rp ${ringkasan.ongkir.toLocaleString('id-ID')}`);
+    elBreak.innerText = parts.join(' • ');
+  }
 
   if (window.beliCart.length === 0) {
     tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada barang. Scan atau cari barang di atas.</td></tr>';
@@ -172,6 +195,27 @@ function renderDaftarBeli() {
 
   var html = '';
   window.beliCart.forEach((it, idx) => {
+    var hb = Number(it.harga_beli) || 0;
+    var hbLama = Number(it.harga_beli_lama) || 0;
+    var hj = Number(it.harga_jual) || 0;
+
+    var infoHarga = '';
+    if (hj > 0 && hb >= hj) {
+      infoHarga = `<div class="mt-1 flex items-center justify-end gap-1 text-[10px] font-black text-rose-600 animate-pulse">
+        <span>⚠ RUGI! Jual Rp ${hj.toLocaleString('id-ID')}</span>
+        <button type="button" onclick="ubahHargaJualCepat(${idx})" class="px-1.5 py-0.5 bg-rose-600 text-white rounded text-[9px] hover:bg-rose-700">Ubah</button>
+      </div>`;
+    } else if (hbLama > 0 && hb > hbLama) {
+      infoHarga = `<div class="mt-1 flex items-center justify-end gap-1 text-[10px] font-bold text-amber-700">
+        <span>▲ Naik (Lama: ${hbLama.toLocaleString('id-ID')})</span>
+        ${hj > 0 ? `<button type="button" onclick="ubahHargaJualCepat(${idx})" class="px-1.5 py-0.5 bg-amber-100 border border-amber-300 text-amber-800 rounded text-[9px] font-black">Jual: ${hj.toLocaleString('id-ID')}</button>` : ''}
+      </div>`;
+    } else if (hj > 0) {
+      infoHarga = `<div class="mt-0.5 text-right text-[9px] text-slate-400">
+        Jual: Rp ${hj.toLocaleString('id-ID')} <button type="button" onclick="ubahHargaJualCepat(${idx})" class="text-blue-500 underline ml-1">Edit</button>
+      </div>`;
+    }
+
     html += `
       <tr class="hover:bg-slate-50">
         <td class="py-2.5 px-3">
@@ -189,12 +233,13 @@ function renderDaftarBeli() {
         <td class="py-2.5 px-2 text-right">
           <input type="number" min="0" value="${it.harga_beli}" onchange="updateItemBeli(${idx}, 'harga_beli', this.value)"
             class="w-28 p-1.5 bg-slate-50 border rounded-lg text-right font-mono font-bold text-slate-800">
+          ${infoHarga}
         </td>
         <td class="py-2.5 px-2 text-center">
           <input type="date" value="${it.expired_date || ''}" onchange="updateItemBeli(${idx}, 'expired_date', this.value)"
             class="w-32 p-1.5 bg-slate-50 border rounded-lg text-[11px] font-semibold text-slate-700">
         </td>
-        <td class="py-2.5 px-3 text-right font-mono font-black text-blue-700">Rp ${it.subtotal.toLocaleString('id-ID')}</td>
+        <td class="py-2.5 px-3 text-right font-mono font-black text-blue-700">Rp ${Number(it.subtotal).toLocaleString('id-ID')}</td>
         <td class="py-2.5 px-2 text-center">
           <button type="button" onclick="hapusItemBeli(${idx})" class="text-rose-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
         </td>
@@ -219,7 +264,14 @@ async function simpanFakturPembelian() {
   if (!supplier) return showToast('Nama Supplier wajib diisi!', 'error');
   if (metode === 'Tempo' && !jatuhTempo) return showToast('Tanggal Jatuh Tempo wajib diisi untuk pembayaran Tempo!', 'error');
 
-  var totalNominal = window.beliCart.reduce((acc, it) => acc + it.subtotal, 0);
+  var ringkasan = hitungRingkasanFakturBeli();
+  var totalNominal = ringkasan.grandTotal;
+  var infoTambahan = [];
+  if (ringkasan.diskon > 0) infoTambahan.push(`Diskon: -Rp ${ringkasan.diskon.toLocaleString('id-ID')}`);
+  if (ringkasan.ppnRp > 0) infoTambahan.push(`PPN ${ringkasan.ppnPersen}%: +Rp ${ringkasan.ppnRp.toLocaleString('id-ID')}`);
+  if (ringkasan.ongkir > 0) infoTambahan.push(`Ongkir: +Rp ${ringkasan.ongkir.toLocaleString('id-ID')}`);
+  if (infoTambahan.length > 0) catatan = (catatan ? catatan + ' | ' : '') + '[' + infoTambahan.join(', ') + ']';
+
   if (!confirm(`Simpan Faktur ${noFaktur} (${window.beliCart.length} barang) senilai Rp ${totalNominal.toLocaleString('id-ID')}?\nStok di Master Barang ${unitToko} akan langsung bertambah.`)) return;
 
   showLoading('Menyimpan faktur & menambah stok...');
@@ -249,8 +301,11 @@ async function simpanFakturPembelian() {
     window.beliCart = [];
     document.getElementById('beliNoFaktur').value = '';
     document.getElementById('beliCatatan').value = '';
+    if (document.getElementById('beliDiskonRp')) document.getElementById('beliDiskonRp').value = 0;
+    if (document.getElementById('beliPpnPersen')) document.getElementById('beliPpnPersen').value = 0;
+    if (document.getElementById('beliOngkirRp')) document.getElementById('beliOngkirRp').value = 0;
     renderDaftarBeli();
-    window.isMasterLoaded = false; // Agar Master Barang ikut ter-refresh saat dibuka
+    window.isMasterLoaded = false;
   } catch (err) {
     hideLoading();
     showToast('Gagal menyimpan faktur: ' + err.message, 'error');
@@ -474,7 +529,9 @@ async function editFakturPembelian(f) {
         qty: q,
         harga_beli: hb,
         expired_date: it.expired_date || '',
-        subtotal: Number(it.subtotal) || (q * hb)
+        subtotal: Number(it.subtotal) || (q * hb),
+        harga_beli_lama: hb,
+        harga_jual: 0
       };
     });
 
@@ -486,5 +543,39 @@ async function editFakturPembelian(f) {
   } catch (err) {
     hideLoading();
     showToast('Gagal memuat edit faktur: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// UBAH HARGA JUAL CEPAT SAAT HARGA BELI NAIK / RUGI
+// =========================================================================
+async function ubahHargaJualCepat(idx) {
+  var it = window.beliCart[idx];
+  if (!it) return;
+  var unitToko = document.getElementById('beliUnitToko').value;
+  var saran = Math.ceil((Number(it.harga_beli) * 1.15) / 500) * 500;
+  var baru = prompt(`Ubah Harga Jual "${it.nama}" di ${unitToko}\nHarga Beli Baru: Rp ${Number(it.harga_beli).toLocaleString('id-ID')}\nHarga Jual Lama: Rp ${Number(it.harga_jual).toLocaleString('id-ID')}\n(Saran margin ~15%: Rp ${saran.toLocaleString('id-ID')})`, String(saran));
+  if (!baru) return;
+
+  var nominalBaru = parseInt(baru, 10);
+  if (isNaN(nominalBaru) || nominalBaru <= 0) return showToast('Harga jual tidak valid!', 'error');
+
+  showLoading('Memperbarui harga jual...');
+  try {
+    let q = supaClient.from('master_barang').update({ harga_jual: nominalBaru }).eq('im', unitToko);
+    if (it.barcode) q = q.eq('barcode', it.barcode);
+    else q = q.eq('nama', it.nama);
+
+    const { error } = await q;
+    hideLoading();
+    if (error) throw error;
+
+    it.harga_jual = nominalBaru;
+    window.isMasterLoaded = false;
+    renderDaftarBeli();
+    showToast(`Harga jual diperbarui jadi Rp ${nominalBaru.toLocaleString('id-ID')}!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal update harga jual: ' + err.message, 'error');
   }
 }

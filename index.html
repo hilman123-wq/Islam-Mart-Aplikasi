@@ -3620,6 +3620,24 @@
           </div>
 
           <!-- SUB-TAB 1: FORM INPUT FAKTUR PEMBELIAN -->
+           <!-- DISKON FAKTUR, PPN & ONGKIR -->
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200 text-xs">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Diskon Faktur (Rp)</label>
+                  <input type="number" id="beliDiskonRp" min="0" value="0" oninput="renderDaftarBeli()"
+                    class="w-full p-2 bg-white border rounded-xl font-mono font-bold text-right text-rose-600 outline-none focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">PPN (%)</label>
+                  <input type="number" id="beliPpnPersen" min="0" max="100" step="0.5" value="0" oninput="renderDaftarBeli()"
+                    class="w-full p-2 bg-white border rounded-xl font-mono font-bold text-center text-slate-800 outline-none focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Biaya Ongkir / Lainnya (Rp)</label>
+                  <input type="number" id="beliOngkirRp" min="0" value="0" oninput="renderDaftarBeli()"
+                    class="w-full p-2 bg-white border rounded-xl font-mono font-bold text-right text-slate-800 outline-none focus:border-blue-500">
+                </div>
+              </div>
           <div id="beliSubTabInput" class="space-y-4">
             <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
               <div class="border-b pb-3 flex flex-wrap items-center justify-between gap-2">
@@ -3714,6 +3732,7 @@
                 <div>
                   <span class="text-[11px] font-bold text-slate-500 uppercase">Total Nilai Faktur:</span>
                   <h3 id="beliGrandTotalDisplay" class="text-2xl font-black font-mono text-blue-700">Rp 0</h3>
+                  <p id="beliBreakdownText" class="text-[10px] font-bold text-slate-400 mt-0.5"></p>
                 </div>
                 <div class="flex gap-2 w-full sm:w-auto">
                   <button type="button" onclick="kosongkanDaftarBeli(false)"
