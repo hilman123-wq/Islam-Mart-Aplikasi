@@ -139,6 +139,7 @@ async function loadDaftarPromo() {
       .limit(100);
     if (error) throw error;
 
+    window.cachedPromoList = data || [];    
     if (!data || data.length === 0) {
       tb.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada promo terdaftar.</td></tr>';
       return;
@@ -178,5 +179,156 @@ async function hapusPromoJSM(id) {
     loadActivePromosForPOS();
   } catch (err) {
     showToast('Gagal hapus: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// CETAK LABEL RAK PROMO ALA RITEL MODERN (A4 - KUNING MERAH)
+// =========================================================================
+async function cetakLabelPromoA4() {
+  var list = window.cachedPromoList || [];
+  var today = new Date().toISOString().split('T')[0];
+
+  // Filter hanya promo yang masih aktif / terjadwal (belum lewat tanggal)
+  var aktifList = list.filter(p => p.aktif && p.tgl_selesai >= today);
+  if (aktifList.length === 0) {
+    return showToast('Tidak ada promo aktif/terjadwal untuk dicetak!', 'info');
+  }
+
+  showLoading('Menyiapkan label promo A4...');
+  try {
+    // Ambil harga normal dari master_barang berdasarkan barcode
+    var barcodes = [...new Set(aktifList.map(p => String(p.barcode).trim()))];
+    const { data: masterData } = await supaClient
+      .from('master_barang')
+      .select('barcode, harga_jual')
+      .in('barcode', barcodes);
+
+    var normalPriceMap = {};
+    (masterData || []).forEach(m => {
+      var bc = String(m.barcode).trim();
+      if (!normalPriceMap[bc] && Number(m.harga_jual) > 0) {
+        normalPriceMap[bc] = Number(m.harga_jual);
+      }
+    });
+
+    hideLoading();
+
+    // Bangun kartu label promo (12 label per lembar A4, 3 kolom x 4 baris)
+    var cardsHtml = aktifList.map(p => {
+      var bc = String(p.barcode).trim();
+      var hPromo = Number(p.harga_promo) || 0;
+      var hNormal = normalPriceMap[bc] || 0;
+      var hemat = hNormal > hPromo ? (hNormal - hPromo) : 0;
+
+      return `
+        <div class="label-card">
+          <div class="label-header">
+            <span>★ PROMO HEMAT ★</span>
+            <span class="store-tag">ISLAM MART</span>
+          </div>
+          <div class="label-body">
+            <div class="prod-name">${p.nama_barang}</div>
+            <div class="price-row">
+              ${hNormal > hPromo ? `<div class="old-price">Rp ${hNormal.toLocaleString('id-ID')}</div>` : '<div></div>'}
+              ${hemat > 0 ? `<div class="hemat-badge">HEMAT Rp ${hemat.toLocaleString('id-ID')}</div>` : ''}
+            </div>
+            <div class="promo-price">
+              <span class="rp">Rp</span>${hPromo.toLocaleString('id-ID')}
+            </div>
+          </div>
+          <div class="label-footer">
+            <span>SKU: ${bc}</span>
+            <span>Periode: ${p.tgl_mulai} s/d ${p.tgl_selesai}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    var printWin = window.open('', '_blank', 'width=900,height=700');
+    printWin.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Cetak Label Promo - Islam Mart</title>
+        <style>
+          @page { size: A4 portrait; margin: 8mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #fff; }
+          .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+          }
+          .label-card {
+            border: 2px solid #dc2626;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #fef08a;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 64mm;
+            page-break-inside: avoid;
+          }
+          .label-header {
+            background: #dc2626;
+            color: #ffffff;
+            padding: 4px 8px;
+            font-size: 10px;
+            font-weight: 900;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            letter-spacing: 0.5px;
+          }
+          .store-tag { font-size: 8px; background: #991b1b; padding: 1px 5px; border-radius: 3px; }
+          .label-body { padding: 6px 8px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+          .prod-name {
+            font-size: 11px;
+            font-weight: 900;
+            color: #0f172a;
+            text-transform: uppercase;
+            line-height: 1.2;
+            max-height: 28px;
+            overflow: hidden;
+          }
+          .price-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+          .old-price { font-size: 11px; font-weight: 700; color: #475569; text-decoration: line-through; }
+          .hemat-badge { background: #16a34a; color: #fff; font-size: 8.5px; font-weight: 900; padding: 2px 5px; border-radius: 4px; }
+          .promo-price {
+            font-size: 28px;
+            font-weight: 900;
+            color: #dc2626;
+            text-align: right;
+            line-height: 1;
+            margin-top: 2px;
+            letter-spacing: -0.5px;
+          }
+          .promo-price .rp { font-size: 13px; vertical-align: top; margin-right: 2px; }
+          .label-footer {
+            background: #ffffff;
+            border-top: 1px dashed #dc2626;
+            padding: 3px 6px;
+            font-size: 8px;
+            font-weight: 700;
+            color: #334155;
+            display: flex;
+            justify-content: space-between;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="grid">${cardsHtml}</div>
+        <script>
+          window.onload = function() { setTimeout(function() { window.print(); }, 300); };
+        <\/script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal mencetak label promo: ' + err.message, 'error');
   }
 }
