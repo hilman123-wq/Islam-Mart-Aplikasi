@@ -9443,3 +9443,64 @@
        tb.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">Gagal memuat: ' + err.message + '</td></tr>';
      }
    }
+
+   // =========================================================================
+// MENU TERKELOMPOK ALA APLIKASI RITEL MODERN (PENJUALAN, PERSEDIAAN, LAPORAN)
+// =========================================================================
+function openGroupedMenu(kategori) {
+  var config = {
+    penjualan: {
+      title: 'Menu Penjualan & Promo',
+      color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+      ids: ['btnNavBtmPOS', 'btnNavBtmPromo', 'btnNavBtmPO', 'btnNavBtmRiwayatPO', 'btnNavBtmBazarKasir', 'btnNavBtmBazarRiwayat']
+    },
+    persediaan: {
+      title: 'Menu Persediaan & Gudang',
+      color: 'text-blue-600 bg-blue-50 border-blue-200',
+      ids: ['btnNavBtmBarang', 'btnNavBtmPembelian', 'btnNavBtmMutasi', 'btnNavBtmStockOpname', 'btnNavBtmRetur', 'btnNavBtmBazarBarang', 'btnNavBtmBazarNota', 'btnNavBtmMasterAset', 'btnNavBtmStokPermak']
+    },
+    laporan: {
+      title: 'Laporan, Analitik & Operasional',
+      color: 'text-purple-600 bg-purple-50 border-purple-200',
+      ids: ['btnNavBtmKeuangan', 'btnNavBtmAnalitik', 'btnNavBtmLapMingguan', 'btnNavBtmLapBulanan', 'btnNavBtmSystemLogs', 'btnNavBtmStaf', 'btnNavBtmSantri', 'btnNavBtmPermak', 'btnNavBtmProdPermak', 'btnNavBtmPurchasing']
+    }
+  };
+
+  var cfg = config[kategori];
+  if (!cfg) return;
+
+  var modal = document.getElementById('mobileMoreMenuModal');
+  var grid = document.getElementById('mobileMoreMenuGrid');
+  if (!modal || !grid) return;
+
+  // Ubah judul modal
+  var titleEl = modal.querySelector('h3');
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-layer-group text-emerald-600"></i> ${cfg.title}`;
+
+  // Ambil hanya tombol yang diizinkan untuk role user saat ini
+  var itemsHtml = '';
+  cfg.ids.forEach(id => {
+    var btn = document.getElementById(id);
+    if (btn && btn.style.display !== 'none') {
+      var iconEl = btn.querySelector('i');
+      var spanEl = btn.querySelector('span');
+      var iconClass = iconEl ? iconEl.className : 'fa-solid fa-circle';
+      var label = spanEl ? spanEl.innerText : id;
+
+      itemsHtml += `
+        <button type="button" onclick="closeModal('mobileMoreMenuModal'); document.getElementById('${id}').click();"
+          class="flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl border ${cfg.color} hover:shadow-md active:scale-95 transition text-center">
+          <i class="${iconClass} text-xl"></i>
+          <span class="text-[11px] font-black text-slate-800 leading-tight">${label}</span>
+        </button>
+      `;
+    }
+  });
+
+  if (!itemsHtml) {
+    return showToast('Tidak ada menu aktif di kategori ini untuk akun Anda.', 'info');
+  }
+
+  grid.innerHTML = itemsHtml;
+  modal.style.display = 'flex';
+}

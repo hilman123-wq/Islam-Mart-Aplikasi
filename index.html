@@ -4561,180 +4561,61 @@
         
         <!-- INNER CONTAINER: Menjaga layout sejajar dengan konten dashboard di monitor PC -->
         <div class="w-full max-w-7xl mx-auto flex items-end justify-between">
-          
-          <!-- AREA TOMBOL MENU (BISA DI-SWIPE KE KANAN-KIRI DI HP) -->
-          <div class="flex-1 overflow-x-auto flex-nowrap no-scrollbar flex items-center justify-start gap-1 sm:gap-4 lg:gap-6 px-2 sm:px-6 py-2 sm:py-3">
-            
-            <!-- AREA TOMBOL MENU -->
-          <div id="bottomNavMenuList" class="flex-1 overflow-x-auto flex-nowrap no-scrollbar flex items-center justify-around sm:justify-start gap-1 sm:gap-4 lg:gap-6 px-2 sm:px-6 py-2 sm:py-3">
-            <button id="btnNavBtmBeranda" onclick="switchTab('dashboard')"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-gauge-high text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Beranda</span>
-            </button>
-
-            <button id="btnNavBtmMutasi" onclick="switchTab('mutasi-stok')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-indigo-600 focus:text-indigo-600 transition-colors">
-              <i class="fa-solid fa-arrows-left-right-to-line text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Mutasi DC</span>
-            </button>
-
-            <button id="btnNavBtmRetur" onclick="switchTab('retur-badstock')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
-              <i class="fa-solid fa-rotate-left text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Retur/BS</span>
-            </button>
-
-            <button id="btnNavBtmPromo" onclick="switchTab('promo-jsm')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-amber-600 focus:text-amber-600 transition-colors">
-              <i class="fa-solid fa-tags text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Promo</span>
-            </button>
-
-            <button id="btnNavBtmAnalitik" onclick="switchTab('analitik-produk')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-indigo-600 focus:text-indigo-600 transition-colors">
-              <i class="fa-solid fa-chart-pie text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Analitik</span>
-            </button>
-
-            <button id="btnNavBtmPO" onclick="switchTab('order-create')"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-teal-600 focus:text-teal-600 transition-colors">
-              <i class="fa-solid fa-cart-plus text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Order PO</span>
-            </button>
-
-            <button id="btnNavBtmRiwayatPO" onclick="switchTab('order-history')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-teal-600 focus:text-teal-600 transition-colors">
-              <i class="fa-solid fa-receipt text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Riwayat</span>
-            </button>
-
-            <!-- MENU BAWAH KHUSUS BAZAR -->
-            <button id="btnNavBtmBazarKasir" onclick="openBazarKasirPos()" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-cash-register text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Kasir</span>
-            </button>
-
-            <button id="btnNavBtmBazarNota" onclick="openBazarTransModal('NOTA_PEMBELIAN')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-blue-600 focus:text-blue-600 transition-colors">
-              <i class="fa-solid fa-file-invoice-dollar text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Nota Beli</span>
-            </button>
-
-            <button id="btnNavBtmBazarRiwayat" onclick="switchTab('bazar-management'); switchBazarSubMenu('RIWAYAT_PENJUALAN');" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-teal-600 focus:text-teal-600 transition-colors">
-              <i class="fa-solid fa-clock-rotate-left text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Riwayat</span>
-            </button>
-            
-            <button id="btnNavBtmBazarBarang" onclick="switchTab('bazar-management'); switchBazarSubMenu('STOK');" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-barcode text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Barang</span>
-            </button>
-            <!-- END MENU BAWAH KHUSUS BAZAR -->
-
-            <button id="btnNavBtmBarang" onclick="switchTab('master-barang')"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-barcode text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Barang</span>
-            </button>
-
-            <!-- TOMBOL KHUSUS GUDANG -->
-            <button id="btnNavBtmLapBulanan" onclick="switchTab('monthly-raport')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-amber-600 focus:text-amber-600 transition-colors">
-              <i class="fa-solid fa-award text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Lap. Bulan</span>
-            </button>
-            <button id="btnNavBtmLapMingguan" onclick="switchTab('weekly-report')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-award text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Evaluasi</span>
-            </button>
-            <!-- END TOMBOL KHUSUS GUDANG -->
-            <button id="btnNavBtmPermak" onclick="switchTab('clhp-form')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
-              <i class="fa-solid fa-scissors text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Permak</span>
-            </button>
-            
-            <button id="btnNavBtmPurchasing" onclick="switchTab('clhdp-form')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-sky-600 focus:text-sky-600 transition-colors">
-              <i class="fa-solid fa-truck-fast text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Driver</span>
-            </button>
-            
-            <button id="btnNavBtmMasterAset" onclick="switchTab('master-aset')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-amber-600 focus:text-amber-600 transition-colors">
-              <i class="fa-solid fa-boxes-packing text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Aset</span>
-            </button>
-            
-            <button id="btnNavBtmStokPermak" onclick="switchTab('stok-permak')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-orange-600 focus:text-orange-600 transition-colors">
-              <i class="fa-solid fa-box-open text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Bahan</span>
-            </button>
-            
-            <button id="btnNavBtmProdPermak" onclick="switchTab('produksi-permak')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
-              <i class="fa-solid fa-shirt text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Produksi</span>
-            </button>
-            
-            <button id="btnNavBtmStaf" onclick="switchTab('user-management')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-purple-600 focus:text-purple-600 transition-colors">
-              <i class="fa-solid fa-users-gear text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Staf</span>
-            </button>
-
-            <button id="btnNavBtmSantri" onclick="switchTab('santri-management')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-teal-600 focus:text-teal-600 transition-colors">
-              <i class="fa-solid fa-user-graduate text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Santri</span>
-            </button>
-            
-            <button id="btnNavBtmSystemLogs" onclick="switchTab('system-logs')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
-              <i class="fa-solid fa-video text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">CCTV Log</span>
-            </button>
-
-            <!-- TOMBOL STOCK OPNAME GABUNGAN -->
-            <button id="btnNavBtmStockOpname" onclick="switchTab('stock-opname')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-boxes-stacked text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Opname</span>
-            </button>
-
-            <!-- TOMBOL POS KASIR -->
-            <button id="btnNavBtmPOS" onclick="switchTab('pos-kasir')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-emerald-600 focus:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-cash-register text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Kasir POS</span>
-            </button>
-
-            <!-- TOMBOL PEMBELIAN GUDANG -->
-            <button id="btnNavBtmPembelian" onclick="switchTab('pembelian-gudang')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-blue-600 focus:text-blue-600 transition-colors">
-              <i class="fa-solid fa-truck-ramp-box text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Pembelian</span>
-            </button>
-
-            <!-- TOMBOL KEUANGAN & SETORAN -->
-            <button id="btnNavBtmKeuangan" onclick="switchTab('keuangan-retail')" style="display: none;"
-              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-purple-600 focus:text-purple-600 transition-colors">
-              <i class="fa-solid fa-sack-dollar text-[13px] sm:text-xl"></i>
-              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Keuangan</span>
-            </button>
+         <!-- MENU LAMA DISEMBUNYIKAN (TETAP DIPAKAI SEBAGAI SUMBER HAK AKSES ROLE) -->
+          <div id="bottomNavMenuList" style="display: none;">
+            <button id="btnNavBtmBeranda" onclick="switchTab('dashboard')"></button>
+            <button id="btnNavBtmMutasi" onclick="switchTab('mutasi-stok')" style="display: none;"><i class="fa-solid fa-arrows-left-right-to-line"></i><span>Mutasi DC</span></button>
+            <button id="btnNavBtmRetur" onclick="switchTab('retur-badstock')" style="display: none;"><i class="fa-solid fa-rotate-left"></i><span>Retur / BS</span></button>
+            <button id="btnNavBtmPromo" onclick="switchTab('promo-jsm')" style="display: none;"><i class="fa-solid fa-tags"></i><span>Mesin Promo</span></button>
+            <button id="btnNavBtmAnalitik" onclick="switchTab('analitik-produk')" style="display: none;"><i class="fa-solid fa-chart-pie"></i><span>Analitik</span></button>
+            <button id="btnNavBtmPO" onclick="switchTab('order-create')"><i class="fa-solid fa-cart-plus"></i><span>Order PO</span></button>
+            <button id="btnNavBtmRiwayatPO" onclick="switchTab('order-history')" style="display: none;"><i class="fa-solid fa-receipt"></i><span>Riwayat PO</span></button>
+            <button id="btnNavBtmBazarKasir" onclick="openBazarKasirPos()" style="display: none;"><i class="fa-solid fa-cash-register"></i><span>Kasir Bazar</span></button>
+            <button id="btnNavBtmBazarNota" onclick="openBazarTransModal('NOTA_PEMBELIAN')" style="display: none;"><i class="fa-solid fa-file-invoice-dollar"></i><span>Nota Beli</span></button>
+            <button id="btnNavBtmBazarRiwayat" onclick="switchTab('bazar-management'); switchBazarSubMenu('RIWAYAT_PENJUALAN');" style="display: none;"><i class="fa-solid fa-clock-rotate-left"></i><span>Riwayat Bazar</span></button>
+            <button id="btnNavBtmBazarBarang" onclick="switchTab('bazar-management'); switchBazarSubMenu('STOK');" style="display: none;"><i class="fa-solid fa-barcode"></i><span>Barang Bazar</span></button>
+            <button id="btnNavBtmBarang" onclick="switchTab('master-barang')"><i class="fa-solid fa-barcode"></i><span>Master Barang</span></button>
+            <button id="btnNavBtmLapBulanan" onclick="switchTab('monthly-raport')" style="display: none;"><i class="fa-solid fa-award"></i><span>Raport Bulan</span></button>
+            <button id="btnNavBtmLapMingguan" onclick="switchTab('weekly-report')" style="display: none;"><i class="fa-solid fa-calendar-week"></i><span>Evaluasi</span></button>
+            <button id="btnNavBtmPermak" onclick="switchTab('clhp-form')" style="display: none;"><i class="fa-solid fa-scissors"></i><span>Permak</span></button>
+            <button id="btnNavBtmPurchasing" onclick="switchTab('clhdp-form')" style="display: none;"><i class="fa-solid fa-truck-fast"></i><span>Driver</span></button>
+            <button id="btnNavBtmMasterAset" onclick="switchTab('master-aset')" style="display: none;"><i class="fa-solid fa-boxes-packing"></i><span>Master Aset</span></button>
+            <button id="btnNavBtmStokPermak" onclick="switchTab('stok-permak')" style="display: none;"><i class="fa-solid fa-box-open"></i><span>Bahan Permak</span></button>
+            <button id="btnNavBtmProdPermak" onclick="switchTab('produksi-permak')" style="display: none;"><i class="fa-solid fa-shirt"></i><span>Produksi</span></button>
+            <button id="btnNavBtmStaf" onclick="switchTab('user-management')" style="display: none;"><i class="fa-solid fa-users-gear"></i><span>Kelola Staf</span></button>
+            <button id="btnNavBtmSantri" onclick="switchTab('santri-management')" style="display: none;"><i class="fa-solid fa-user-graduate"></i><span>Data Santri</span></button>
+            <button id="btnNavBtmSystemLogs" onclick="switchTab('system-logs')" style="display: none;"><i class="fa-solid fa-video"></i><span>CCTV Log</span></button>
+            <button id="btnNavBtmStockOpname" onclick="switchTab('stock-opname')" style="display: none;"><i class="fa-solid fa-boxes-stacked"></i><span>Stock Opname</span></button>
+            <button id="btnNavBtmPOS" onclick="switchTab('pos-kasir')" style="display: none;"><i class="fa-solid fa-cash-register"></i><span>Kasir POS</span></button>
+            <button id="btnNavBtmPembelian" onclick="switchTab('pembelian-gudang')" style="display: none;"><i class="fa-solid fa-truck-ramp-box"></i><span>Pembelian</span></button>
+            <button id="btnNavBtmKeuangan" onclick="switchTab('keuangan-retail')" style="display: none;"><i class="fa-solid fa-sack-dollar"></i><span>Keuangan</span></button>
+            <button id="btnNavBtmLainnya" style="display: none;"></button>
           </div>
 
-          <!-- TOMBOL LAINNYA (OTOMATIS MUNCUL DI HP JIKA MENU > 4) -->
-            <button id="btnNavBtmLainnya" type="button" onclick="openMobileMoreMenu()" style="display: none;"
-              class="w-14 shrink-0 sm:hidden flex flex-col items-center gap-1 text-slate-600 hover:text-emerald-600 transition-colors">
-              <i class="fa-solid fa-ellipsis text-[15px]"></i>
-              <span class="text-[8px] font-black mt-0.5 tracking-tight">Lainnya</span>
+          <!-- 4 MENU UTAMA RITEL MODERN (RAPI & TERKELOMPOK) -->
+          <div class="flex-1 flex items-center justify-around sm:justify-start sm:gap-10 px-2 sm:px-6 py-2 sm:py-3">
+            <button type="button" onclick="switchTab('dashboard')"
+              class="flex flex-col items-center gap-1 text-slate-600 hover:text-emerald-600 transition-colors">
+              <i class="fa-solid fa-house text-base sm:text-xl"></i>
+              <span class="text-[10px] sm:text-xs font-extrabold">Beranda</span>
+            </button>
+
+            <button type="button" onclick="openGroupedMenu('penjualan')"
+              class="flex flex-col items-center gap-1 text-slate-600 hover:text-emerald-600 transition-colors">
+              <i class="fa-solid fa-cash-register text-base sm:text-xl"></i>
+              <span class="text-[10px] sm:text-xs font-extrabold">Penjualan</span>
+            </button>
+
+            <button type="button" onclick="openGroupedMenu('persediaan')"
+              class="flex flex-col items-center gap-1 text-slate-600 hover:text-blue-600 transition-colors">
+              <i class="fa-solid fa-boxes-stacked text-base sm:text-xl"></i>
+              <span class="text-[10px] sm:text-xs font-extrabold">Persediaan</span>
+            </button>
+
+            <button type="button" onclick="openGroupedMenu('laporan')"
+              class="flex flex-col items-center gap-1 text-slate-600 hover:text-purple-600 transition-colors">
+              <i class="fa-solid fa-chart-pie text-base sm:text-xl"></i>
+              <span class="text-[10px] sm:text-xs font-extrabold">Laporan & Ops</span>
             </button>
           </div>
 
