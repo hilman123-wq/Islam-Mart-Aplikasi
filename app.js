@@ -420,8 +420,7 @@
 
         var btmAnalitik = document.getElementById('btnNavBtmAnalitik');
         if (btmAnalitik) {
-          var bolehAnalitik = roleLower.includes('gudang') || isAdmin || isKepalaAdmin || roleLower.includes('kepala');
-          btmAnalitik.style.display = bolehAnalitik ? 'flex' : 'none';
+          btmAnalitik.style.display = btmPromo ? btmPromo.style.display : 'flex';
         }
 
         var btmKeu = document.getElementById('btnNavBtmKeuangan');
