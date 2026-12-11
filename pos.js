@@ -187,28 +187,91 @@ function tampilkanModalPilihBarangPOS(list) {
 
 // 3. MANAJEMEN KERANJANG POS
 function hitungHargaEfektifPOS(item) {
-  var hargaFinal = Number(item.harga_normal) || 0;
+  if (item.is_bonus) {
+    item.harga_jual = 0;
+    item.subtotal = 0;
+    return;
+  }
+
+  var hNormal = Number(item.harga_normal) || 0;
+  var hargaFinal = hNormal;
+  var subtotalFinal = item.qty * hNormal;
   var label = '';
 
-  // 1. Cek Harga Grosir (jika qty mencapai batas minimal)
+  // 1. Cek Harga Grosir
   if (Number(item.min_qty_grosir) > 0 && Number(item.harga_grosir) > 0 && item.qty >= Number(item.min_qty_grosir)) {
     if (Number(item.harga_grosir) < hargaFinal) {
       hargaFinal = Number(item.harga_grosir);
+      subtotalFinal = item.qty * hargaFinal;
       label = 'GROSIR';
     }
   }
 
-  // 2. Cek Harga Promo JSM (ambil yang paling murah)
-  var promoMap = window.activePosPromos || {};
-  var hargaPromo = promoMap[String(item.barcode).trim()];
-  if (hargaPromo && hargaPromo > 0 && hargaPromo < hargaFinal) {
-    hargaFinal = hargaPromo;
-    label = 'PROMO';
+  // 2. Cek Mesin Promo Multi-Tipe
+  var p = (window.activePosPromos || {})[String(item.barcode).trim()];
+  if (p) {
+    var j = p.jenis_promo || 'HARGA_SPESIAL';
+    if (j === 'HARGA_SPESIAL' && Number(p.harga_promo) > 0 && Number(p.harga_promo) < hargaFinal) {
+      hargaFinal = Number(p.harga_promo);
+      subtotalFinal = item.qty * hargaFinal;
+      label = 'PROMO JSM';
+    } else if (j === 'DISKON_PERSEN' && Number(p.diskon_persen) > 0) {
+      var hDisc = Math.round(hNormal * (100 - Number(p.diskon_persen)) / 100);
+      if (hDisc < hargaFinal) {
+        hargaFinal = hDisc;
+        subtotalFinal = item.qty * hargaFinal;
+        label = `DISC ${p.diskon_persen}%`;
+      }
+    } else if (j === 'PAKET_HEMAT' && Number(p.min_qty) > 0 && Number(p.harga_promo) > 0 && item.qty >= Number(p.min_qty)) {
+      var jmlPaket = Math.floor(item.qty / Number(p.min_qty));
+      var sisaPcs = item.qty % Number(p.min_qty);
+      var subPaket = (jmlPaket * Number(p.harga_promo)) + (sisaPcs * hNormal);
+      if (subPaket < subtotalFinal) {
+        subtotalFinal = subPaket;
+        hargaFinal = Math.round(subtotalFinal / item.qty);
+        label = `PAKET ${p.min_qty}`;
+      }
+    }
   }
 
   item.harga_jual = hargaFinal;
   item.label_harga = label;
-  item.subtotal = item.qty * hargaFinal;
+  item.subtotal = subtotalFinal;
+}
+
+// Otomatis menambahkan/menghapus baris BONUS (Rp 0) untuk Buy X Get Y & Buy A Get B
+function sinkronBonusPromoPOS() {
+  // Hapus dulu baris bonus lama agar selalu akurat saat qty diubah
+  window.posCart = window.posCart.filter(it => !it.is_bonus);
+
+  var promoMap = window.activePosPromos || {};
+  var bonusToAdd = [];
+
+  window.posCart.forEach(it => {
+    var p = promoMap[String(it.barcode).trim()];
+    if (!p) return;
+    var j = p.jenis_promo;
+    if ((j === 'BUY_X_GET_Y' || j === 'BUY_A_GET_B') && Number(p.min_qty) > 0 && Number(p.gratis_qty) > 0) {
+      var kelipatan = Math.floor(it.qty / Number(p.min_qty));
+      if (kelipatan > 0) {
+        var qtyBonus = kelipatan * Number(p.gratis_qty);
+        var bcBonus = j === 'BUY_A_GET_B' ? String(p.gratis_barcode) : String(it.barcode);
+        var namaBonus = j === 'BUY_A_GET_B' ? (p.gratis_nama || 'Bonus') : it.nama;
+        bonusToAdd.push({
+          barcode: bcBonus,
+          nama: `[BONUS] ${namaBonus}`,
+          qty: qtyBonus,
+          harga_modal: 0,
+          harga_normal: 0,
+          harga_jual: 0,
+          subtotal: 0,
+          is_bonus: true
+        });
+      }
+    }
+  });
+
+  bonusToAdd.forEach(b => window.posCart.push(b));
 }
 
 function tambahKeKeranjangPOS(barang) {
@@ -249,6 +312,7 @@ function tambahKeKeranjangPOS(barang) {
     hitungHargaEfektifPOS(newItem);
     window.posCart.unshift(newItem);
   }
+  sinkronBonusPromoPOS();
   renderKeranjangPOS();
 }
 
@@ -264,6 +328,7 @@ function ubahQtyPOS(idx, delta) {
   } else {
     hitungHargaEfektifPOS(item);
   }
+  sinkronBonusPromoPOS();
   renderKeranjangPOS();
 }
 
