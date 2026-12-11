@@ -266,3 +266,19 @@ function exportSaranKirimDCExcel() {
   XLSX.utils.book_append_sheet(wb, ws, 'Saran Kirim DC');
   XLSX.writeFile(wb, `Saran_Kirim_DC_ke_${cabang}_${new Date().toISOString().split('T')[0]}.xlsx`);
 }
+
+function prosesSaranKeMutasiDC() {
+  var list = (window.lastSaranKirimDC || []).filter(s => Number(s.saran_kirim) > 0);
+  if (list.length === 0) {
+    return showToast('Tidak ada barang berstatus SIAP KIRIM DC untuk diproses!', 'info');
+  }
+
+  var cabang = document.getElementById('anaSaranDCCabang').value;
+  if (!confirm(`Masukkan ${list.length} item rekomendasi ke keranjang Mutasi DC tujuan ${cabang}?`)) return;
+
+  if (typeof muatDariSaranDC === 'function') {
+    muatDariSaranDC(cabang, list);
+  } else {
+    showToast('Fungsi muatDariSaranDC belum terpasang di mutasi.js', 'error');
+  }
+}

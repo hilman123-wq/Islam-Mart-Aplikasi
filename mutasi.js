@@ -293,7 +293,7 @@ async function loadRiwayatMutasi() {
       var isDikirim = m.status === 'Dikirim';
       var badge = isDikirim
         ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🚚 Dikirim</span>'
-        : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>';
+        : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Diterima</span>'; <button type="button" onclick="cetakSuratJalanMutasi('${m.id}')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold mr-1" title="Cetak Surat Jalan A4"><i class="fa-solid fa-print"></i> SJ</button>
 
       // Tombol Terima hanya untuk Cabang tujuan atau Admin (DC hanya memantau)
       var bolehTerima = scope.isAdmin || (!scope.isDC && m.unit_tujuan === scope.unitCabang);
@@ -383,5 +383,159 @@ async function terimaBarangMutasi(mutasiId) {
   } catch (err) {
     hideLoading();
     showToast('Gagal menerima barang: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// 1. TERIMA DATA 1-KLIK DARI SARAN KIRIM DC (ANALITIK)
+// =========================================================================
+function muatDariSaranDC(cabangTujuan, listSaran) {
+  switchTab('mutasi-stok');
+  if (typeof switchMutasiSubTab === 'function') switchMutasiSubTab('kirim');
+
+  if (document.getElementById('mutasiUnitAsal')) document.getElementById('mutasiUnitAsal').value = 'Gudang Pusat';
+  if (document.getElementById('mutasiUnitTujuan')) document.getElementById('mutasiUnitTujuan').value = cabangTujuan;
+  if (document.getElementById('mutasiCatatan')) document.getElementById('mutasiCatatan').value = 'Auto-Replenishment dari Saran Kirim DC';
+
+  window.mutasiCart = listSaran.map(s => ({
+    barcode: String(s.barcode || s.nama),
+    nama: s.nama,
+    stok_asal: Number(s.stok_dc) || 0,
+    qty: Number(s.saran_kirim) || 1
+  }));
+
+  if (typeof renderCartMutasi === 'function') renderCartMutasi();
+  showToast(`${listSaran.length} barang otomatis masuk keranjang Mutasi DC!`, 'success');
+}
+
+// =========================================================================
+// 2. CETAK SURAT JALAN MUTASI DC (A4 RESMI BERTANDA TANGAN)
+// =========================================================================
+async function cetakSuratJalanMutasi(mutasiId) {
+  showLoading('Menyiapkan Surat Jalan A4...');
+  try {
+    const { data: hdr, error: errH } = await supaClient
+      .from('mutasi_stok')
+      .select('*')
+      .eq('id', mutasiId)
+      .single();
+    if (errH) throw errH;
+
+    const { data: items, error: errI } = await supaClient
+      .from('mutasi_stok_items')
+      .select('*')
+      .eq('mutasi_id', mutasiId);
+    if (errI) throw errI;
+
+    hideLoading();
+
+    var totalQty = 0;
+    var rowsHtml = (items || []).map((it, idx) => {
+      var q = Number(it.qty) || 0;
+      totalQty += q;
+      return `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td style="font-family:monospace;">${it.barcode || '-'}</td>
+          <td><b>${it.nama_barang || it.nama || '-'}</b></td>
+          <td style="text-align:center;font-weight:900;">${q}</td>
+          <td style="text-align:center;">[ &nbsp;&nbsp;&nbsp; ]</td>
+          <td></td>
+        </tr>`;
+    }).join('');
+
+    var printWin = window.open('', '_blank', 'width=900,height=700');
+    printWin.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Surat Jalan - ${hdr.no_mutasi || mutasiId}</title>
+        <style>
+          @page { size: A4 portrait; margin: 12mm; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }
+          .header { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+          .title { font-size: 18px; font-weight: 900; letter-spacing: 0.5px; }
+          .sub { font-size: 11px; color: #475569; margin-top: 2px; }
+          .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px; border-radius: 6px; margin-bottom: 14px; font-size: 11px; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+          th, td { border: 1px solid #334155; padding: 6px 8px; }
+          th { background: #e2e8f0; text-transform: uppercase; font-size: 10px; }
+          .sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align: center; margin-top: 30px; font-size: 11px; }
+          .sign-space { height: 60px; }
+          .sign-line { border-top: 1px solid #0f172a; padding-top: 4px; font-weight: 700; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <div class="title">SURAT JALAN / TRANSFER STOK (DC)</div>
+            <div class="sub">ISLAM MART • Sistem Distribusi Terpadu</div>
+          </div>
+          <div style="text-align:right;font-family:monospace;font-size:12px;">
+            <b>No: ${hdr.no_mutasi || '-'}</b><br>
+            Status: ${(hdr.status || 'Dikirim').toUpperCase()}
+          </div>
+        </div>
+
+        <div class="meta">
+          <div>
+            <b>Unit Asal:</b> ${hdr.unit_asal || '-'}<br>
+            <b>Unit Tujuan:</b> ${hdr.unit_tujuan || '-'}<br>
+            <b>Tanggal Kirim:</b> ${hdr.tanggal || '-'}
+          </div>
+          <div>
+            <b>Petugas Kirim:</b> ${hdr.petugas_kirim || '-'}<br>
+            <b>Petugas Terima:</b> ${hdr.petugas_terima || '-'}<br>
+            <b>Catatan / Supir:</b> ${hdr.catatan || '-'}
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:32px;">No</th>
+              <th style="width:120px;">Barcode</th>
+              <th>Nama Barang</th>
+              <th style="width:70px;">Qty Kirim</th>
+              <th style="width:75px;">Cek Fisik</th>
+              <th style="width:120px;">Ket / Selisih</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr style="background:#f1f5f9;font-weight:900;">
+              <td colspan="3" style="text-align:right;">TOTAL BARANG DIKIRIM:</td>
+              <td style="text-align:center;">${totalQty} pcs</td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div class="sign-grid">
+          <div>
+            <div>Disiapkan Oleh (Admin DC),</div>
+            <div class="sign-space"></div>
+            <div class="sign-line">${hdr.petugas_kirim || '( ........................... )'}</div>
+          </div>
+          <div>
+            <div>Pengantar / Driver,</div>
+            <div class="sign-space"></div>
+            <div class="sign-line">( ........................... )</div>
+          </div>
+          <div>
+            <div>Diterima Oleh (Cabang),</div>
+            <div class="sign-space"></div>
+            <div class="sign-line">${hdr.petugas_terima || '( ........................... )'}</div>
+          </div>
+        </div>
+
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 300); };<\/script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal mencetak Surat Jalan: ' + err.message, 'error');
   }
 }
