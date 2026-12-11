@@ -412,6 +412,12 @@
           btmRetur.style.display = bolehRetur ? 'flex' : 'none';
         }
 
+        var btmPromo = document.getElementById('btnNavBtmPromo');
+        if (btmPromo) {
+          var bolehPromo = roleLower.includes('gudang') || isAdmin || isKepalaAdmin;
+          btmPromo.style.display = bolehPromo ? 'flex' : 'none';
+        }
+
         var btmKeu = document.getElementById('btnNavBtmKeuangan');
         if (btmKeu) {
           var isKeuRole = roleLower.includes('keuangan');
@@ -701,6 +707,7 @@
         else if (tabId === 'keuangan-retail') initKeuanganTab();
         else if (tabId === 'mutasi-stok') initMutasiTab();
         else if (tabId === 'retur-badstock') initReturTab();
+        else if (tabId === 'promo-jsm') initPromoTab();
       }
 
       function refreshTab() {
@@ -1486,6 +1493,8 @@
       function openItemFormModal() {
         document.getElementById('itemFormId').value = ''; document.getElementById('itemFormBarcode').value = ''; document.getElementById('itemFormNama').value = ''; document.getElementById('itemFormKategori').value = 'Makanan'; document.getElementById('itemFormIM').value = currentUser ? (currentUser.im || 'Banin') : 'Banin'; document.getElementById('itemFormQty').value = '0'; document.getElementById('itemFormHargaBeli').value = '0'; document.getElementById('itemFormHargaJual').value = '0'; document.getElementById('itemFormGambar').value = ''; document.getElementById('itemFormGambar').value = ''; document.getElementById('itemFormModalTitle').innerText = 'Tambah Barang Baru';
         openModal('itemFormModal');
+        if (document.getElementById('itemFormMinGrosir')) document.getElementById('itemFormMinGrosir').value = '0';
+        if (document.getElementById('itemFormHargaGrosir')) document.getElementById('itemFormHargaGrosir').value = '0';
       }
 
       function openEditItemModal(it) {
@@ -1506,6 +1515,8 @@
           harga_jual: Number(document.getElementById('itemFormHargaJual').value) || 0,
           supplier: document.getElementById('itemFormSupplier').value.trim(),
           gambar: document.getElementById('itemFormGambar').value.trim()
+          min_qty_grosir: Number(document.getElementById('itemFormMinGrosir') ? document.getElementById('itemFormMinGrosir').value : 0) || 0,
+          harga_grosir: Number(document.getElementById('itemFormHargaGrosir') ? document.getElementById('itemFormHargaGrosir').value : 0) || 0,
         };
 
         showLoading('Menyimpan data barang...');

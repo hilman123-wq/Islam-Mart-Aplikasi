@@ -4266,6 +4266,69 @@
           </div>
         </section>
 
+        <!-- ========================================================================= -->
+        <!-- TAB: MESIN PROMO (JSM) & DISKON PERIODE                                   -->
+        <!-- ========================================================================= -->
+        <section id="tab-promo-jsm" style="display: none;" class="space-y-4">
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="border-b pb-3">
+              <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-tags text-amber-500"></i> Mesin Promo Periode (Ala JSM)
+              </h2>
+              <p class="text-[11px] text-slate-500">Harga promo otomatis aktif saat kasir POS men-scan barcode dalam rentang tanggal berlaku.</p>
+            </div>
+
+            <form onsubmit="simpanPromoJSM(event)" class="space-y-4 text-xs">
+              <div>
+                <label class="block font-bold text-slate-700 uppercase text-[10px] mb-1">Cari Barang / Scan Barcode (Enter) *</label>
+                <input type="text" id="promoScanInput" onkeypress="cariBarangPromo(event)" placeholder="Ketik barcode atau nama barang lalu Enter..."
+                  class="w-full px-4 py-3 bg-amber-50/50 border-2 border-amber-200 rounded-2xl text-xs sm:text-sm font-bold outline-none focus:bg-white focus:border-amber-500">
+                <p id="promoBarangTerpilih" class="text-[11px] font-black text-emerald-700 mt-1.5">Belum ada barang dipilih</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Harga Promo (Rp) *</label>
+                  <input type="number" id="promoHarga" required min="1" placeholder="Contoh: 2500"
+                    class="w-full p-2.5 bg-rose-50 border border-rose-200 rounded-xl font-mono font-black text-rose-700 text-right">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal Mulai *</label>
+                  <input type="date" id="promoTglMulai" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal Selesai *</label>
+                  <input type="date" id="promoTglSelesai" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold">
+                </div>
+              </div>
+
+              <div class="flex justify-end pt-2 border-t">
+                <button type="submit" class="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black shadow-lg active:scale-95 transition flex items-center gap-2">
+                  <i class="fa-solid fa-bolt"></i> AKTIFKAN PROMO
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-3">
+            <h3 class="text-sm font-black text-slate-800 border-b pb-2">Daftar Promo Terjadwal & Aktif</h3>
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[540px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3">Barang</th>
+                    <th class="py-2.5 px-3 text-right">Harga Promo</th>
+                    <th class="py-2.5 px-3 text-center">Periode Berlaku</th>
+                    <th class="py-2.5 px-3 text-center">Status</th>
+                    <th class="py-2.5 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="promoTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
       </div>
     </main>
 
@@ -4332,6 +4395,12 @@
               class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-rose-600 focus:text-rose-600 transition-colors">
               <i class="fa-solid fa-rotate-left text-[13px] sm:text-xl"></i>
               <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Retur/BS</span>
+            </button>
+
+            <button id="btnNavBtmPromo" onclick="switchTab('promo-jsm')" style="display: none;"
+              class="w-14 shrink-0 flex flex-col items-center gap-1 text-slate-500 hover:text-amber-600 focus:text-amber-600 transition-colors">
+              <i class="fa-solid fa-tags text-[13px] sm:text-xl"></i>
+              <span class="text-[8px] sm:text-[11px] font-bold mt-0.5 tracking-tight">Promo</span>
             </button>
 
             <button id="btnNavBtmPO" onclick="switchTab('order-create')"
@@ -5083,6 +5152,19 @@
             </div>
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-50/60 p-3 rounded-2xl border border-amber-200">
+            <div>
+              <label class="block font-bold text-amber-900 uppercase text-[10px] mb-1">Min. Qty Grosir (0 = Nonaktif)</label>
+              <input type="number" min="0" id="itemFormMinGrosir" value="0"
+                class="w-full p-2 bg-white border rounded-xl font-bold text-center outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+            <div>
+              <label class="block font-bold text-amber-900 uppercase text-[10px] mb-1">Harga Grosir / Pcs (Rp)</label>
+              <input type="number" min="0" id="itemFormHargaGrosir" value="0"
+                class="w-full p-2 bg-white border rounded-xl font-mono font-black text-right text-amber-800 outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-700 uppercase mb-1">Nama Distributor / Supplier</label>
@@ -5766,6 +5848,7 @@
     <script src="keuangan.js"></script>
     <script src="mutasi.js"></script>
     <script src="retur.js"></script>
+    <script src="promo.js"></script>
       
 
      

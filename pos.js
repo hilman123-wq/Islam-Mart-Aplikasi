@@ -12,6 +12,7 @@ let closingCalcCache = { modalAwal: 0, tunai: 0, nonTunai: 0, seharusnya: 0 };
 // 1. INISIALISASI TAB POS & CEK SHIFT AKTIF
 async function initPosTab() {
   if (!currentUser) return;
+  if (typeof loadActivePromosForPOS === 'function') loadActivePromosForPOS();
   showLoading('Memeriksa shift kasir...');
   try {
     const { data, error } = await supaClient
@@ -185,6 +186,31 @@ function tampilkanModalPilihBarangPOS(list) {
 }
 
 // 3. MANAJEMEN KERANJANG POS
+function hitungHargaEfektifPOS(item) {
+  var hargaFinal = Number(item.harga_normal) || 0;
+  var label = '';
+
+  // 1. Cek Harga Grosir (jika qty mencapai batas minimal)
+  if (Number(item.min_qty_grosir) > 0 && Number(item.harga_grosir) > 0 && item.qty >= Number(item.min_qty_grosir)) {
+    if (Number(item.harga_grosir) < hargaFinal) {
+      hargaFinal = Number(item.harga_grosir);
+      label = 'GROSIR';
+    }
+  }
+
+  // 2. Cek Harga Promo JSM (ambil yang paling murah)
+  var promoMap = window.activePosPromos || {};
+  var hargaPromo = promoMap[String(item.barcode).trim()];
+  if (hargaPromo && hargaPromo > 0 && hargaPromo < hargaFinal) {
+    hargaFinal = hargaPromo;
+    label = 'PROMO';
+  }
+
+  item.harga_jual = hargaFinal;
+  item.label_harga = label;
+  item.subtotal = item.qty * hargaFinal;
+}
+
 function tambahKeKeranjangPOS(barang) {
   var stokSaatIni = Number(barang.qty) || 0;
   if (stokSaatIni <= 0) {
@@ -196,7 +222,7 @@ function tambahKeKeranjangPOS(barang) {
   var jualKey = keys.find(k => k.toLowerCase().includes('jual') || k.toLowerCase() === 'harga');
 
   var hModal = modalKey ? Number(barang[modalKey]) || 0 : 0;
-  var hJual = jualKey ? Number(barang[jualKey]) || 0 : 0;
+  var hNormal = jualKey ? Number(barang[jualKey]) || 0 : 0;
   var bc = String(barang.barcode || barang.nama);
 
   var idx = window.posCart.findIndex(x => x.barcode === bc);
@@ -205,17 +231,23 @@ function tambahKeKeranjangPOS(barang) {
       return showToast('Stok maksimal hanya ' + stokSaatIni + ' pcs!', 'error');
     }
     window.posCart[idx].qty += 1;
-    window.posCart[idx].subtotal = window.posCart[idx].qty * window.posCart[idx].harga_jual;
+    hitungHargaEfektifPOS(window.posCart[idx]);
   } else {
-    window.posCart.unshift({
+    var newItem = {
       barcode: bc,
       nama: barang.nama,
       qty: 1,
       stok_awal: stokSaatIni,
       harga_modal: hModal,
-      harga_jual: hJual,
-      subtotal: hJual
-    });
+      harga_normal: hNormal,
+      min_qty_grosir: Number(barang.min_qty_grosir) || 0,
+      harga_grosir: Number(barang.harga_grosir) || 0,
+      harga_jual: hNormal,
+      label_harga: '',
+      subtotal: hNormal
+    };
+    hitungHargaEfektifPOS(newItem);
+    window.posCart.unshift(newItem);
   }
   renderKeranjangPOS();
 }
@@ -230,7 +262,7 @@ function ubahQtyPOS(idx, delta) {
   if (item.qty <= 0) {
     window.posCart.splice(idx, 1);
   } else {
-    item.subtotal = item.qty * item.harga_jual;
+    hitungHargaEfektifPOS(item);
   }
   renderKeranjangPOS();
 }
