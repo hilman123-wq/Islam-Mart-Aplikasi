@@ -4379,6 +4379,144 @@
           </div>
         </section>
 
+        <!-- ========================================================================= -->
+        <!-- TAB: ANALITIK PRODUK (TOP 10 TERLARIS, DEAD STOCK, & SARAN KIRIM DC)      -->
+        <!-- ========================================================================= -->
+        <section id="tab-analitik-produk" style="display: none;" class="space-y-4">
+
+          <!-- SAKLAR 3 SUB-TAB -->
+          <div class="max-w-2xl mx-auto grid grid-cols-3 gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <button type="button" id="btnAnaSubTerlaris" onclick="switchAnalitikSubTab('terlaris')"
+              class="py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-sm">
+              <i class="fa-solid fa-fire"></i> <span>1. Top 10 Laris</span>
+            </button>
+            <button type="button" id="btnAnaSubDeadstock" onclick="switchAnalitikSubTab('deadstock')"
+              class="py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50">
+              <i class="fa-solid fa-skull-crossbones"></i> <span>2. Dead Stock</span>
+            </button>
+            <button type="button" id="btnAnaSubSaranDC" onclick="switchAnalitikSubTab('sarandc')"
+              class="py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50">
+              <i class="fa-solid fa-truck-fast"></i> <span>3. Saran Kirim DC</span>
+            </button>
+          </div>
+
+          <!-- SUB-TAB 1: TOP 10 TERLARIS -->
+          <div id="anaSubTabTerlaris" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <div>
+                <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-fire text-emerald-600"></i> Top 10 Produk Terlaris (Fast Moving)
+                </h2>
+                <p class="text-[11px] text-slate-500">Produk dengan penjualan tertinggi berdasarkan transaksi POS.</p>
+              </div>
+              <div class="flex gap-2">
+                <select id="anaTerlarisUnit" onchange="loadTop10Terlaris()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="ALL">Semua Unit</option>
+                  <option value="Banin">Islam Mart Banin</option>
+                  <option value="Banat">Islam Mart Banat</option>
+                </select>
+                <select id="anaTerlarisHari" onchange="loadTop10Terlaris()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="7">7 Hari Terakhir</option>
+                  <option value="30" selected>30 Hari Terakhir</option>
+                  <option value="90">90 Hari Terakhir</option>
+                </select>
+              </div>
+            </div>
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[540px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3 text-center w-14">Rank</th>
+                    <th class="py-2.5 px-3">Nama Barang</th>
+                    <th class="py-2.5 px-3 text-center">Terjual</th>
+                    <th class="py-2.5 px-3 text-right">Total Omzet</th>
+                    <th class="py-2.5 px-3 text-center">Kategori</th>
+                  </tr>
+                </thead>
+                <tbody id="anaTerlarisTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 2: DEAD STOCK -->
+          <div id="anaSubTabDeadstock" style="display: none;" class="space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-rose-50 p-4 rounded-3xl border border-rose-200">
+                <p class="text-[10px] font-extrabold text-rose-600 uppercase">Jumlah SKU Dead Stock (30 Hari)</p>
+                <h3 id="anaDeadCount" class="text-lg sm:text-2xl font-black text-rose-800 mt-1">0 SKU</h3>
+              </div>
+              <div class="bg-amber-50 p-4 rounded-3xl border border-amber-200">
+                <p class="text-[10px] font-extrabold text-amber-700 uppercase">Total Modal Mengendap</p>
+                <h3 id="anaDeadModal" class="text-lg sm:text-2xl font-black font-mono text-amber-900 mt-1">Rp 0</h3>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                <div>
+                  <h2 class="text-sm sm:text-base font-black text-slate-800">Daftar Dead Stock (0 Penjualan 30 Hari)</h2>
+                  <p class="text-[11px] text-slate-500">Barang dengan stok tersedia namun tidak terjual sama sekali. Disarankan dibuatkan promo cuci gudang.</p>
+                </div>
+                <select id="anaDeadStockUnit" onchange="loadDeadStock()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="Banin">Islam Mart Banin</option>
+                  <option value="Banat">Islam Mart Banat</option>
+                </select>
+              </div>
+              <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                <table class="w-full text-left text-xs min-w-[540px]">
+                  <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                    <tr>
+                      <th class="py-2.5 px-3">Nama Barang</th>
+                      <th class="py-2.5 px-3 text-center">Sisa Stok</th>
+                      <th class="py-2.5 px-3 text-right">Harga Modal</th>
+                      <th class="py-2.5 px-3 text-right">Modal Mengendap</th>
+                      <th class="py-2.5 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="anaDeadStockTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 3: SARAN KIRIM DC OTOMATIS -->
+          <div id="anaSubTabSaranDC" style="display: none;" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <div>
+                <h2 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-truck-fast text-indigo-600"></i> Saran Kirim DC Otomatis (Auto-Replenishment)
+                </h2>
+                <p class="text-[11px] text-slate-500">Menghitung otomatis barang cabang yang kritis (≤ Min Stok) dibandingkan dengan stok di Gudang Pusat (DC).</p>
+              </div>
+              <div class="flex gap-2">
+                <select id="anaSaranDCCabang" onchange="loadSaranKirimDC()" class="px-3 py-1.5 bg-slate-50 border rounded-xl text-xs font-bold">
+                  <option value="Banin">Tujuan: IM Banin</option>
+                  <option value="Banat">Tujuan: IM Banat</option>
+                </select>
+                <button type="button" onclick="exportSaranKirimDCExcel()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm">
+                  <i class="fa-solid fa-file-excel"></i> Excel
+                </button>
+              </div>
+            </div>
+            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+              <table class="w-full text-left text-xs min-w-[600px]">
+                <thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b">
+                  <tr>
+                    <th class="py-2.5 px-3">Nama Barang</th>
+                    <th class="py-2.5 px-3 text-center">Stok Cabang</th>
+                    <th class="py-2.5 px-3 text-center">Min Stok</th>
+                    <th class="py-2.5 px-3 text-center">Stok DC</th>
+                    <th class="py-2.5 px-3 text-center">Saran Kirim</th>
+                    <th class="py-2.5 px-3 text-center">Rekomendasi</th>
+                  </tr>
+                </thead>
+                <tbody id="anaSaranDCTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </section>
+
       </div>
     </main>
 
@@ -5899,6 +6037,7 @@
     <script src="mutasi.js"></script>
     <script src="retur.js"></script>
     <script src="promo.js"></script>
+    <script src="analitik.js"></script>
       
 
      

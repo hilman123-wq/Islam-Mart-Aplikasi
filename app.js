@@ -418,6 +418,12 @@
           btmPromo.style.display = bolehPromo ? 'flex' : 'none';
         }
 
+        var btmAnalitik = document.getElementById('btnNavBtmAnalitik');
+        if (btmAnalitik) {
+          var bolehAnalitik = roleLower.includes('gudang') || isAdmin || isKepalaAdmin || roleLower.includes('kepala');
+          btmAnalitik.style.display = bolehAnalitik ? 'flex' : 'none';
+        }
+
         var btmKeu = document.getElementById('btnNavBtmKeuangan');
         if (btmKeu) {
           var isKeuRole = roleLower.includes('keuangan');
@@ -708,6 +714,7 @@
         else if (tabId === 'mutasi-stok') initMutasiTab();
         else if (tabId === 'retur-badstock') initReturTab();
         else if (tabId === 'promo-jsm') initPromoTab();
+        else if (tabId === 'analitik-produk') initAnalitikTab();
       }
 
       function refreshTab() {
