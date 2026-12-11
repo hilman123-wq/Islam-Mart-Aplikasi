@@ -12,7 +12,7 @@ let closingCalcCache = { modalAwal: 0, tunai: 0, nonTunai: 0, seharusnya: 0 };
 // 1. INISIALISASI TAB POS & CEK SHIFT AKTIF
 async function initPosTab() {
   if (!currentUser) return;
-  if (typeof loadActivePromosForPOS === 'function') loadActivePromosForPOS();
+  if (typeof loadActivePromosForPOS === 'function') await loadActivePromosForPOS();
   showLoading('Memeriksa shift kasir...');
   try {
     const { data, error } = await supaClient
@@ -426,6 +426,8 @@ async function prosesBayarPOS() {
   if (window.posCart.length === 0) return showToast('Keranjang masih kosong!', 'error');
 
   var total = getPosGrandTotal();
+  var subtotalNormal = window.posCart.reduce((acc, it) => acc + ((Number(it.harga_normal || it.harga_jual) || 0) * it.qty), 0);
+  var totalDiskon = Math.max(0, subtotalNormal - total);
   var metode = document.getElementById('posMetodeBayarMain').value;
   var tipePelanggan = document.getElementById('posTipePelangganMain').value;
   var namaPelanggan = document.getElementById('posNamaPelangganMain').value.trim();
@@ -456,8 +458,8 @@ async function prosesBayarPOS() {
       p_kasir_nama: currentUser.nama,
       p_tipe_pelanggan: tipePelanggan,
       p_nama_pelanggan: namaPelanggan,
-      p_subtotal: total,
-      p_diskon: 0,
+      p_subtotal: subtotalNormal,
+      p_diskon: totalDiskon,
       p_total_bayar: total,
       p_metode_bayar: metode,
       p_uang_diterima: uangDiterima,
@@ -495,15 +497,23 @@ async function prosesBayarPOS() {
 
 function tampilkanStrukPOS(trx) {
   document.getElementById('receiptModalKembalian').innerText = 'Rp ' + Number(trx.kembalian).toLocaleString('id-ID');
-  var itemsHtml = trx.items.map(it => `
-    <div class="mb-1">
-      <div class="font-bold">${it.nama || it.nama_barang}</div>
-      <div class="flex justify-between">
-        <span>${it.qty} x ${Number(it.harga_jual).toLocaleString('id-ID')}</span>
-        <span>${Number(it.subtotal).toLocaleString('id-ID')}</span>
+  var itemsHtml = trx.items.map(it => {
+    var hNormal = Number(it.harga_normal || it.harga_jual) || 0;
+    var hJual = Number(it.harga_jual) || 0;
+    var hematItem = (!it.is_bonus && hNormal > hJual) ? (hNormal - hJual) * it.qty : 0;
+    return `
+      <div class="mb-1.5">
+        <div class="font-bold">${it.nama || it.nama_barang} ${it.label_harga ? `[${it.label_harga}]` : ''}</div>
+        <div class="flex justify-between">
+          <span>${it.qty} x ${hJual.toLocaleString('id-ID')}</span>
+          <span>${Number(it.subtotal).toLocaleString('id-ID')}</span>
+        </div>
+        ${hematItem > 0 ? `<div class="flex justify-between text-[10px] italic"><span>  (Hemat Promo)</span><span>-${hematItem.toLocaleString('id-ID')}</span></div>` : ''}
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
+
+  var diskonTotal = Number(trx.diskon) || 0;
 
   document.getElementById('posReceiptPrintArea').innerHTML = `
     <div class="text-center border-b border-dashed border-slate-400 pb-2">
@@ -517,11 +527,16 @@ function tampilkanStrukPOS(trx) {
     </div>
     <div class="border-b border-dashed border-slate-400 pb-1.5">${itemsHtml}</div>
     <div class="space-y-0.5">
+      ${diskonTotal > 0 ? `
+        <div class="flex justify-between"><span>Subtotal</span><span>Rp ${Number(trx.subtotal || trx.total_bayar).toLocaleString('id-ID')}</span></div>
+        <div class="flex justify-between font-bold"><span>Diskon / Hemat</span><span>-Rp ${diskonTotal.toLocaleString('id-ID')}</span></div>
+      ` : ''}
       <div class="flex justify-between font-black text-xs"><span>TOTAL</span><span>Rp ${Number(trx.total_bayar).toLocaleString('id-ID')}</span></div>
       <div class="flex justify-between"><span>${trx.metode_bayar}</span><span>Rp ${Number(trx.uang_diterima).toLocaleString('id-ID')}</span></div>
       <div class="flex justify-between"><span>Kembali</span><span>Rp ${Number(trx.kembalian).toLocaleString('id-ID')}</span></div>
     </div>
     <div class="text-center text-[10px] pt-2 border-t border-dashed border-slate-400">
+      ${diskonTotal > 0 ? `<b>Anda Hemat Rp ${diskonTotal.toLocaleString('id-ID')}!</b><br>` : ''}
       Jazakumullahu Khairan<br>Barang yang sudah dibeli tidak dapat ditukar
     </div>
   `;
@@ -657,16 +672,18 @@ async function bukaRiwayatShiftPOS() {
       `;
       div.querySelector('button').onclick = () => {
         tampilkanStrukPOS({
-          no_struk: t.no_struk,
-          unit_toko: t.unit_toko,
-          kasir_nama: t.kasir_nama,
-          waktu: new Date(t.created_at).toLocaleString('id-ID'),
-          items: t.pos_transaction_items || [],
-          total_bayar: t.total_bayar,
-          metode_bayar: t.metode_bayar,
-          uang_diterima: t.uang_diterima,
-          kembalian: t.kembalian
-        });
+      no_struk: noStruk,
+      unit_toko: window.currentPosShift.unit_toko,
+      kasir_nama: currentUser.nama,
+      waktu: now.toLocaleString('id-ID'),
+      items: [...window.posCart],
+      subtotal: subtotalNormal,
+      diskon: totalDiskon,
+      total_bayar: total,
+      metode_bayar: metode,
+      uang_diterima: uangDiterima,
+      kembalian: kembalian
+    });
       };
       wrap.appendChild(div);
     });
