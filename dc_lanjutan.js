@@ -931,3 +931,35 @@ function tarikPOKePembelian(poId) {
   if (typeof renderDaftarBeli === 'function') renderDaftarBeli();
   showToast(`PO ${po.no_po} (${po.supplier}) ditarik ke Pembelian! Silakan cek fisik, isi No. Faktur & Expired Date.`, 'success');
 }
+
+// =========================================================================
+// AUTO-INJECT TOMBOL "PUSAT KONTROL DC" KE POPUP MENU PERSEDIAAN
+// =========================================================================
+(function hookPersediaanMenuDC() {
+  function pasangHook() {
+    var origOpenGrouped = window.openGroupedMenu;
+    if (typeof origOpenGrouped === 'function' && !origOpenGrouped._dcHooked) {
+      window.openGroupedMenu = function (group) {
+        origOpenGrouped.apply(this, arguments);
+        if (group === 'persediaan') {
+          var grid = document.getElementById('mobileMoreMenuGrid');
+          if (grid && !document.getElementById('btnMenuPusatKontrolDC')) {
+            var btn = document.createElement('button');
+            btn.id = 'btnMenuPusatKontrolDC';
+            btn.type = 'button';
+            btn.className = 'p-4 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 flex flex-col items-center justify-center gap-2 text-center transition active:scale-95';
+            btn.innerHTML = '<i class="fa-solid fa-gauge-high text-xl text-indigo-700"></i><span class="text-xs font-black text-indigo-900 leading-tight">Pusat Kontrol DC</span>';
+            btn.onclick = function () {
+              if (typeof closeModal === 'function') closeModal('mobileMoreMenuModal');
+              bukaPusatKontrolDC('dashboard');
+            };
+            grid.appendChild(btn);
+          }
+        }
+      };
+      window.openGroupedMenu._dcHooked = true;
+    }
+  }
+  pasangHook();
+  window.addEventListener('DOMContentLoaded', pasangHook);
+})();
