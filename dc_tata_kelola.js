@@ -116,7 +116,7 @@ function terapkanHakAksesRole() {
   if (tabDashboard) tabDashboard.style.display = bolehKeuanganAudit ? 'inline-flex' : 'none';
   if (tabPO) tabPO.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
   if (tabReturSup) tabReturSup.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
-  if (tabKonsolidasi) tabKonsolidasi.style.display = (p.isSuperAdmin || p.isKeuangan) ? 'inline-flex' : 'none';
+  if (tabKonsolidasi) tabKonsolidasi.style.display = (p.isSuperAdmin || p.isGudangDC || p.isKeuangan) ? 'inline-flex' : 'none';
 }
 
 // =========================================================================
