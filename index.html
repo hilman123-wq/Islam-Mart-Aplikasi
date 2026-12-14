@@ -4053,6 +4053,10 @@
               class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50">
               <i class="fa-solid fa-box-open"></i> <span>2. Terima & Riwayat</span>
             </button>
+            <button type="button" id="btnMutasiSubRO" onclick="switchMutasiSubTab('ro')"
+            class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-50">
+            <i class="fa-solid fa-clipboard-list"></i> 3. Request Order (RO)
+            </button>
           </div>
 
           <!-- SUB-TAB 1: KIRIM MUTASI -->
@@ -4152,6 +4156,113 @@
                 </thead>
                 <tbody id="mutasiHistoryTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
+            </div>
+          </div>
+          
+          <!-- SUB-TAB 3: REQUEST ORDER (RO) CABANG KE DC -->
+          <div id="mutasiSubTabRO" style="display:none;" class="space-y-4">
+            <!-- FORM BUAT RO -->
+            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                <div>
+                  <h3 class="font-black text-sm text-slate-800">Buat Request Order (RO) ke Gudang Pusat</h3>
+                  <p class="text-[11px] text-slate-500">Ajukan permintaan stok cabang. Sisa stok Gudang Pusat (DC) tampil otomatis.</p>
+                </div>
+                <span class="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[10px] font-black">Tujuan: Gudang Pusat (DC)</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Peminta (Cabang)</label>
+                  <select id="roUnitPeminta" class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold outline-none focus:border-amber-500">
+                    <option value="Banin">Banin</option>
+                    <option value="Banat">Banat</option>
+                    <option value="Kantin Daycare">Kantin Daycare</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal Kebutuhan</label>
+                  <input type="date" id="roTanggal" class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold outline-none focus:border-amber-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Catatan Permintaan</label>
+                  <input type="text" id="roCatatan" placeholder="Contoh: Stok menipis untuk akhir pekan"
+                    class="w-full p-2.5 bg-slate-50 border rounded-xl font-semibold outline-none focus:border-amber-500">
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Scan Barcode / Cari Barang (Enter)</label>
+                <input type="text" id="roScanInput" onkeydown="cariBarangRO(event)" placeholder="Ketik nama barang atau scan barcode lalu tekan Enter..."
+                  class="w-full p-3 bg-amber-50/50 border-2 border-amber-300 rounded-2xl text-xs font-bold outline-none focus:border-amber-500">
+              </div>
+
+              <div class="overflow-x-auto border rounded-2xl">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
+                    <tr>
+                      <th class="py-2.5 px-3">Barang</th>
+                      <th class="py-2.5 px-2 text-center">Stok Cabang</th>
+                      <th class="py-2.5 px-2 text-center">Stok DC</th>
+                      <th class="py-2.5 px-2 text-center">Qty Minta</th>
+                      <th class="py-2.5 px-2 text-center">Hapus</th>
+                    </tr>
+                  </thead>
+                  <tbody id="roCartTableBody" class="divide-y">
+                    <tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada barang diminta.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div class="text-xs font-bold text-slate-600">
+                  Total Permintaan: <span id="roTotalQtyDisplay" class="font-black text-amber-700 text-sm">0 Pcs</span>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="kosongkanCartRO(false)" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold">Reset</button>
+                  <button type="button" onclick="kirimRequestOrder()" class="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-2">
+                    <i class="fa-solid fa-paper-plane"></i> Kirim Request Order ke DC
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- DAFTAR REQUEST ORDER MASUK / RIWAYAT RO -->
+            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-black text-sm text-slate-800">Daftar Request Order (RO) Cabang</h3>
+                  <p class="text-[11px] text-slate-500">Admin DC dapat langsung memproses RO menjadi Surat Jalan dengan 1 klik.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <select id="roFilterStatus" onchange="loadDaftarRO()" class="p-2 bg-slate-50 border rounded-xl text-xs font-bold">
+                    <option value="ALL">Semua Status</option>
+                    <option value="Menunggu DC" selected>Menunggu DC</option>
+                    <option value="Diproses DC">Diproses DC</option>
+                    <option value="Ditolak">Ditolak</option>
+                  </select>
+                  <button type="button" onclick="loadDaftarRO()" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold">
+                    <i class="fa-solid fa-rotate"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border rounded-2xl">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
+                    <tr>
+                      <th class="py-2.5 px-3">No. RO & Tgl</th>
+                      <th class="py-2.5 px-3">Cabang Peminta</th>
+                      <th class="py-2.5 px-3">Rincian Barang</th>
+                      <th class="py-2.5 px-3 text-center">Status</th>
+                      <th class="py-2.5 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="roHistoryTableBody" class="divide-y">
+                    <tr><td colspan="5" class="py-6 text-center text-slate-400">Memuat data RO...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -6053,6 +6164,63 @@
         <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black shadow-sm">Simpan & Masuk Faktur</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- MODAL TERIMA PARSIAL & CEK FISIK MUTASI CABANG -->
+<div id="mutasiTerimaParsialModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
+  <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+    <div class="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between shrink-0">
+      <div>
+        <h3 class="font-black text-sm" id="tpMutasiTitle">Konfirmasi Penerimaan Barang Mutasi</h3>
+        <p class="text-[11px] text-emerald-100" id="tpMutasiSub">Sesuaikan Qty Diterima jika ada barang kurang/rusak di jalan.</p>
+      </div>
+      <button type="button" onclick="tutupModalTerimaParsial()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-black">✕</button>
+    </div>
+
+    <div class="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+      <div class="overflow-x-auto border rounded-2xl">
+        <table class="w-full text-left">
+          <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
+            <tr>
+              <th class="py-2 px-3">Barang</th>
+              <th class="py-2 px-2 text-center">Qty Kirim</th>
+              <th class="py-2 px-2 text-center">Qty Diterima</th>
+              <th class="py-2 px-2 text-center">Selisih</th>
+              <th class="py-2 px-2">Ket. Selisih / Rusak</th>
+            </tr>
+          </thead>
+          <tbody id="tpMutasiTableBody" class="divide-y"></tbody>
+        </table>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Catatan Penerimaan Cabang (Opsional)</label>
+        <input type="text" id="tpMutasiCatatan" placeholder="Contoh: 1 dus minuman penyok, diterima sebagian"
+          class="w-full p-2.5 bg-slate-50 border rounded-xl font-semibold outline-none focus:border-emerald-500">
+      </div>
+    </div>
+
+    <div class="px-5 py-3.5 bg-slate-50 border-t flex items-center justify-between gap-2 shrink-0">
+      <div id="tpMutasiSummary" class="text-[11px] font-bold text-slate-600"></div>
+      <div class="flex gap-2">
+        <button type="button" onclick="tutupModalTerimaParsial()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold">Batal</button>
+        <button type="button" onclick="simpanTerimaParsialMutasi()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-sm">
+          Simpan & Tambah Stok Cabang
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PILIH BARANG REQUEST ORDER -->
+<div id="roPilihBarangModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="px-5 py-3.5 bg-amber-600 text-white flex items-center justify-between">
+      <h3 class="font-black text-xs uppercase">Pilih Barang Request Order</h3>
+      <button type="button" onclick="document.getElementById('roPilihBarangModal').style.display='none'" class="w-7 h-7 rounded-full bg-white/20 font-black">✕</button>
+    </div>
+    <div id="roPilihBarangList" class="p-4 space-y-2 max-h-80 overflow-y-auto"></div>
   </div>
 </div>
 
