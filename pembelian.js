@@ -56,34 +56,75 @@ async function cariBarangBeli(e) {
 
   showLoading('Mencari di Master ' + unitToko + '...');
   try {
+    // 1. Cari langsung di unit tujuan
     const { data, error } = await supaClient
       .from('master_barang')
       .select('*')
+      .eq('im', unitToko)
       .or(`barcode.eq.${cleanKey},nama.ilike.%${cleanKey}%`)
       .limit(25);
 
-    hideLoading();
     if (error) throw error;
 
-    var filtered = (data || []).filter(b => {
-      var u = String(b.im || b.unit || b.toko || '').toLowerCase();
-      return u.includes(unitToko.toLowerCase());
-    });
-
-    if (filtered.length === 0) {
-      showToast('Barang tidak ditemukan di Master ' + unitToko + '!', 'error');
-      inp.select();
+    if (data && data.length > 0) {
+      hideLoading();
+      var exact = data.find(b => String(b.barcode) === keyword);
+      if (exact || data.length === 1) {
+        tambahKeDaftarBeli(exact || data[0]);
+        inp.value = '';
+        inp.focus();
+      } else {
+        tampilkanModalPilihBeli(data);
+      }
       return;
     }
 
-    var exact = filtered.find(b => String(b.barcode) === keyword);
-    if (exact || filtered.length === 1) {
-      tambahKeDaftarBeli(exact || filtered[0]);
-      inp.value = '';
-      inp.focus();
-    } else {
-      tampilkanModalPilihBeli(filtered);
+    // 2. Jika belum ada di unit ini, cek apakah sudah terdaftar di unit lain (Banin/Banat)
+    const { data: lainList, error: errLain } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .neq('im', unitToko)
+      .or(`barcode.eq.${cleanKey},nama.ilike.%${cleanKey}%`)
+      .limit(10);
+
+    hideLoading();
+    if (errLain) throw errLain;
+
+    if (lainList && lainList.length > 0) {
+      var ref = lainList.find(b => String(b.barcode) === keyword) || lainList[0];
+      if (confirm(`"${ref.nama}" (${ref.barcode || '-'}) sudah ada di unit ${ref.im}, tapi belum terdaftar di ${unitToko}.\n\nSalin data barang ini ke ${unitToko} dan masukkan ke faktur?`)) {
+        showLoading('Menyalin master barang ke ' + unitToko + '...');
+        const payload = {
+          barcode: ref.barcode || ('899' + Date.now().toString().slice(-9)),
+          nama: ref.nama,
+          kategori: ref.kategori || 'Lainnya',
+          im: unitToko,
+          qty: 0,
+          harga_beli: Number(ref.harga_beli) || 0,
+          harga_jual: Number(ref.harga_jual) || 0,
+          isi_per_dus: Number(ref.isi_per_dus) || 1,
+          lokasi_rak: '',
+          supplier: ref.supplier || ''
+        };
+        const { data: baru, error: errIns } = await supaClient
+          .from('master_barang')
+          .insert([payload])
+          .select()
+          .single();
+        hideLoading();
+        if (errIns) throw errIns;
+
+        window.isMasterLoaded = false;
+        tambahKeDaftarBeli(baru || payload);
+        inp.value = '';
+        inp.focus();
+        showToast(`"${ref.nama}" disalin ke ${unitToko} & masuk keranjang!`, 'success');
+        return;
+      }
     }
+
+    showToast('Barang tidak ditemukan di Master ' + unitToko + '!', 'error');
+    inp.select();
   } catch (err) {
     hideLoading();
     showToast('Error cari barang: ' + err.message, 'error');
