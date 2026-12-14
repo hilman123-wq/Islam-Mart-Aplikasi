@@ -74,7 +74,6 @@ function terapkanHakAksesRole() {
       if (el) el.style.display = 'none';
     });
 
-    // Sembunyikan nominal Harga Beli (HPP) di input Master Barang
     var inpHb = document.getElementById('itemFormHargaBeli');
     if (inpHb && inpHb.parentElement) inpHb.parentElement.style.display = 'none';
   }
@@ -97,7 +96,15 @@ function terapkanHakAksesRole() {
     });
   }
 
-  // E. Pembatasan Tab di Pusat Kontrol DC
+  // E. Tampilkan tombol Pusat Kontrol DC hanya untuk Admin & Gudang Pusat (DC)
+  var aksesDC = bolehAksesPusatDC();
+  var btnMutasiDC = document.getElementById('btnMutasiPusatKontrolDC');
+  if (btnMutasiDC) btnMutasiDC.style.display = aksesDC ? 'flex' : 'none';
+
+  var btnMenuDC = document.getElementById('btnMenuPusatKontrolDC');
+  if (btnMenuDC && !aksesDC) btnMenuDC.remove();
+
+  // F. Pembatasan Tab di dalam Pusat Kontrol DC
   var bolehKeuanganAudit = p.isSuperAdmin || p.isGudangDC || p.isKeuangan;
   var bolehPOdanReturSup = p.isSuperAdmin || p.isGudangDC;
 
@@ -110,8 +117,6 @@ function terapkanHakAksesRole() {
   if (tabPO) tabPO.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
   if (tabReturSup) tabReturSup.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
   if (tabKonsolidasi) tabKonsolidasi.style.display = (p.isSuperAdmin || p.isKeuangan) ? 'inline-flex' : 'none';
-  var btnMutasiDC = document.getElementById('btnMutasiPusatKontrolDC');
-  if (btnMutasiDC) btnMutasiDC.style.display = bolehAksesPusatDC() ? 'flex' : 'none';
 }
 
 // =========================================================================
@@ -328,6 +333,7 @@ function injectTataKelolaUI() {
     window.switchDcKontrolTab._tataKelolaWrapped = true;
   }
 
+  // Blokir akses bukaPusatKontrolDC selain Admin & Gudang Pusat (DC)
   var origBuka = window.bukaPusatKontrolDC;
   if (typeof origBuka === 'function' && !origBuka._tataKelolaWrapped) {
     window.bukaPusatKontrolDC = function (tabAwal) {
@@ -342,6 +348,7 @@ function injectTataKelolaUI() {
     };
     window.bukaPusatKontrolDC._tataKelolaWrapped = true;
   }
+}
 
 // =========================================================================
 // 3. LOGIKA RETUR DC KE SUPPLIER (POTONG HUTANG TEMPO + NOTA A4)
@@ -548,7 +555,6 @@ async function simpanReturSupplierDC() {
 
   showLoading('Memproses retur supplier & memperbarui stok...');
   try {
-    // 1. Kurangi stok di Master Barang & catat Kartu Stok
     for (var it of window.rtrSupCart) {
       var stokBaru = Math.max(0, (Number(it.stok_asal) || 0) - Number(it.qty));
       const { error: errUpd } = await supaClient.from('master_barang').update({ qty: stokBaru }).eq('id', it.id);
@@ -567,7 +573,6 @@ async function simpanReturSupplierDC() {
       }
     }
 
-    // 2. Potong nominal hutang di Faktur Tempo jika dicentang
     if (potongHutang && fkTarget) {
       var sisaHutang = Math.max(0, (Number(fkTarget.total_nominal) || 0) - totalNominal);
       var statusBaru = sisaHutang === 0 ? 'Lunas' : 'Tempo';
@@ -584,7 +589,6 @@ async function simpanReturSupplierDC() {
       if (errFk) throw errFk;
     }
 
-    // 3. Simpan dokumen retur supplier
     const { error: errIns } = await supaClient.from('retur_supplier_dc').insert([{
       no_retur_sup: noReturSup,
       tanggal: tanggal,
@@ -767,10 +771,8 @@ async function loadLaporanKonsolidasiPimpinan() {
   if (kpiGrid) kpiGrid.innerHTML = '<div class="col-span-full py-6 text-center text-slate-400">Menghimpun data konsolidasi seluruh unit...</div>';
 
   try {
-    // 1. Master Barang (Valuasi Stok Akhir Real-time)
     const { data: allBarang } = await supaClient.from('master_barang').select('im, qty, harga_beli, harga_jual');
 
-    // 2. Pembelian Bulan Ini & Sisa Hutang Tempo Aktif
     var fakturBulanIni = await fetchRowsMonthSafe(['pembelian_faktur'], bulan);
     const { data: hutangAktif } = await supaClient
       .from('pembelian_faktur')
@@ -778,7 +780,6 @@ async function loadLaporanKonsolidasiPimpinan() {
       .eq('status_bayar', 'Tempo')
       .gt('total_nominal', 0);
 
-    // 3. POS Penjualan, Biaya Operasional, Mutasi DC & Retur Bulan Ini
     var posRows = await fetchRowsMonthSafe(['pos_transaksi', 'transaksi_pos'], bulan);
     var biayaRows = await fetchRowsMonthSafe(['biaya_operasional', 'keuangan_biaya'], bulan);
     var mutasiRows = await fetchRowsMonthSafe(['mutasi_stok'], bulan);
