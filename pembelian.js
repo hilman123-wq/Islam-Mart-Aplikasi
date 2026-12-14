@@ -397,6 +397,8 @@ async function simpanFakturPembelian() {
   }
 }
 
+window.cachedRiwayatBeli = [];
+
 async function loadRiwayatPembelian() {
   var tb = document.getElementById('beliHistoryTableBody');
   var fUnit = document.getElementById('beliFilterUnit').value;
@@ -416,13 +418,15 @@ async function loadRiwayatPembelian() {
     const { data, error } = await query;
     if (error) throw error;
 
-    if (!data || data.length === 0) {
+    window.cachedRiwayatBeli = data || [];
+
+    if (window.cachedRiwayatBeli.length === 0) {
       tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada riwayat pembelian.</td></tr>';
       return;
     }
 
     tb.innerHTML = '';
-    data.forEach(f => {
+    window.cachedRiwayatBeli.forEach(f => {
       var isLunas = f.status_bayar === 'Lunas';
       var badgeStatus = isLunas
         ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Lunas</span>'
@@ -440,8 +444,9 @@ async function loadRiwayatPembelian() {
         <td class="py-3 px-3 text-right font-mono font-black text-blue-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</td>
         <td class="py-3 px-3 text-center">${badgeStatus}</td>
         <td class="py-3 px-3 text-center">
-          <div class="flex items-center justify-center gap-1">
+          <div class="flex items-center justify-center gap-1 flex-wrap">
             <button type="button" class="btn-detail px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold">Detail</button>
+            <button type="button" class="btn-lpb px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold" title="Cetak Bukti Terima Barang (LPB A4)"><i class="fa-solid fa-print"></i> LPB</button>
             ${!isLunas ? `<button type="button" onclick="lunasiFakturPembelian('${f.id}', '${f.no_faktur}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold">Lunasi</button>` : ''}
             <button type="button" class="btn-edit px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[10px] font-bold" title="Edit Faktur"><i class="fa-solid fa-pen"></i></button>
             <button type="button" class="btn-hapus px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[10px] font-bold" title="Hapus Faktur"><i class="fa-solid fa-trash-can"></i></button>
@@ -449,6 +454,7 @@ async function loadRiwayatPembelian() {
         </td>
       `;
       tr.querySelector('.btn-detail').onclick = () => tampilkanDetailFaktur(f);
+      tr.querySelector('.btn-lpb').onclick = () => cetakLPBPembelian(f);
       tr.querySelector('.btn-edit').onclick = () => editFakturPembelian(f);
       tr.querySelector('.btn-hapus').onclick = () => hapusFakturPembelian(f);
       tb.appendChild(tr);
@@ -459,6 +465,7 @@ async function loadRiwayatPembelian() {
 }
 
 function tampilkanDetailFaktur(f) {
+  window.currentDetailFaktur = f;
   document.getElementById('beliDetailTitle').innerText = `Faktur ${f.no_faktur} (${f.supplier})`;
   var items = f.pembelian_items || [];
   var rowsHtml = items.map((it, i) => `
@@ -478,6 +485,7 @@ function tampilkanDetailFaktur(f) {
       <div>Tanggal: <b>${f.tanggal}</b></div>
       <div>Pembayaran: <b>${f.metode_bayar} (${f.status_bayar})</b></div>
       <div>Total: <b class="text-blue-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</b></div>
+      ${f.catatan ? `<div class="col-span-2 text-slate-600">Catatan: <b>${f.catatan}</b></div>` : ''}
     </div>
     <table class="w-full text-left border rounded-xl overflow-hidden">
       <thead class="bg-slate-100 text-[10px] uppercase">
@@ -485,6 +493,11 @@ function tampilkanDetailFaktur(f) {
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
+    <div class="pt-2 flex justify-end">
+      <button type="button" onclick="cetakLPBPembelian(window.currentDetailFaktur)" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black flex items-center gap-2">
+        <i class="fa-solid fa-print"></i> Cetak LPB (A4)
+      </button>
+    </div>
   `;
   document.getElementById('beliDetailModal').style.display = 'flex';
 }
@@ -780,4 +793,212 @@ async function simpanQuickAddBeli(e) {
     hideLoading();
     showToast('Gagal menambah barang: ' + err.message, 'error');
   }
+}
+
+// =========================================================================
+// CETAK LAPORAN PENERIMAAN BARANG (LPB) A4 RESMI
+// =========================================================================
+function cetakLPBPembelian(f) {
+  if (!f) return;
+  var items = f.pembelian_items || [];
+  var totalQty = 0;
+
+  var rowsHtml = items.map((it, idx) => {
+    var q = Number(it.qty) || 0;
+    var hb = Number(it.harga_beli) || 0;
+    var sub = Number(it.subtotal) || (q * hb);
+    totalQty += q;
+    return `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td style="font-family:monospace;">${it.barcode || '-'}</td>
+        <td><b>${it.nama_barang || it.nama || '-'}</b></td>
+        <td style="text-align:center;font-weight:900;">${q}</td>
+        <td style="text-align:right;font-family:monospace;">Rp ${hb.toLocaleString('id-ID')}</td>
+        <td style="text-align:center;">${it.expired_date || '-'}</td>
+        <td style="text-align:right;font-family:monospace;font-weight:700;">Rp ${sub.toLocaleString('id-ID')}</td>
+        <td style="text-align:center;">[ &nbsp;&nbsp; ]</td>
+      </tr>
+    `;
+  }).join('');
+
+  var statusLabel = f.status_bayar === 'Lunas'
+    ? 'LUNAS (TUNAI)'
+    : `TEMPO (JT: ${f.jatuh_tempo || '-'})`;
+
+  var printWin = window.open('', '_blank', 'width=950,height=720');
+  printWin.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>LPB - ${f.no_faktur}</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 11.5px; margin: 0; }
+        .header { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+        .title { font-size: 17px; font-weight: 900; letter-spacing: 0.4px; }
+        .sub { font-size: 11px; color: #475569; margin-top: 2px; }
+        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px; border-radius: 6px; margin-bottom: 14px; font-size: 11px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+        th, td { border: 1px solid #334155; padding: 6px 7px; }
+        th { background: #e2e8f0; text-transform: uppercase; font-size: 9.5px; }
+        .sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align: center; margin-top: 28px; font-size: 11px; }
+        .sign-space { height: 58px; }
+        .sign-line { border-top: 1px solid #0f172a; padding-top: 4px; font-weight: 700; }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div>
+          <div class="title">LAPORAN PENERIMAAN BARANG (LPB)</div>
+          <div class="sub">ISLAM MART • Sistem Gudang Pusat & Ritel Terpadu</div>
+        </div>
+        <div style="text-align:right;font-family:monospace;font-size:11.5px;">
+          <b>No. Faktur: ${f.no_faktur || '-'}</b><br>
+          Status: ${statusLabel}
+        </div>
+      </div>
+
+      <div class="meta">
+        <div>
+          <b>Unit Penerima:</b> ${f.unit_toko || '-'}<br>
+          <b>Supplier:</b> ${f.supplier || '-'}<br>
+          <b>Tanggal Masuk:</b> ${f.tanggal || '-'}
+        </div>
+        <div>
+          <b>Petugas Gudang:</b> ${f.petugas || '-'}<br>
+          <b>Metode Bayar:</b> ${f.metode_bayar || '-'}<br>
+          <b>Catatan:</b> ${f.catatan || '-'}
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px;">No</th>
+            <th style="width:105px;">Barcode</th>
+            <th>Nama Barang</th>
+            <th style="width:55px;">Qty</th>
+            <th style="width:90px;">Harga Beli</th>
+            <th style="width:75px;">Expired</th>
+            <th style="width:100px;">Subtotal</th>
+            <th style="width:45px;">Cek</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot>
+          <tr style="background:#f1f5f9;font-weight:900;">
+            <td colspan="3" style="text-align:right;">TOTAL PENERIMAAN:</td>
+            <td style="text-align:center;">${totalQty} pcs</td>
+            <td colspan="2" style="text-align:right;">GRAND TOTAL FAKTUR:</td>
+            <td style="text-align:right;font-family:monospace;">Rp ${Number(f.total_nominal || 0).toLocaleString('id-ID')}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="sign-grid">
+        <div>
+          <div>Diterima Oleh (Staf Gudang),</div>
+          <div class="sign-space"></div>
+          <div class="sign-line">${f.petugas || '( ........................... )'}</div>
+        </div>
+        <div>
+          <div>Pengantar / Sales Supplier,</div>
+          <div class="sign-space"></div>
+          <div class="sign-line">( ........................... )</div>
+        </div>
+        <div>
+          <div>Mengetahui (Admin / Keuangan),</div>
+          <div class="sign-space"></div>
+          <div class="sign-line">( ........................... )</div>
+        </div>
+      </div>
+
+      <script>window.onload = function() { setTimeout(function() { window.print(); }, 300); };<\/script>
+    </body>
+    </html>
+  `);
+  printWin.document.close();
+}
+
+// =========================================================================
+// EXPORT EXCEL RIWAYAT FAKTUR & RINCIAN BARANG MASUK
+// =========================================================================
+function exportExcelPembelian() {
+  var list = window.cachedRiwayatBeli || [];
+  if (list.length === 0) {
+    return showToast('Tidak ada data riwayat faktur untuk di-export!', 'error');
+  }
+
+  var tglStr = new Date().toISOString().split('T')[0];
+
+  // Gunakan SheetJS (XLSX) jika tersedia di halaman
+  if (typeof XLSX !== 'undefined') {
+    var rowsFaktur = list.map((f, idx) => ({
+      'No': idx + 1,
+      'No Faktur': f.no_faktur || '',
+      'Tanggal': f.tanggal || '',
+      'Unit Toko': f.unit_toko || '',
+      'Supplier': f.supplier || '',
+      'Metode Bayar': f.metode_bayar || '',
+      'Jatuh Tempo': f.jatuh_tempo || '-',
+      'Status Bayar': f.status_bayar || '',
+      'Total Nominal (Rp)': Number(f.total_nominal) || 0,
+      'Petugas': f.petugas || '',
+      'Catatan': f.catatan || ''
+    }));
+
+    var rowsItems = [];
+    list.forEach(f => {
+      (f.pembelian_items || []).forEach(it => {
+        rowsItems.push({
+          'No Faktur': f.no_faktur || '',
+          'Tanggal': f.tanggal || '',
+          'Unit Toko': f.unit_toko || '',
+          'Supplier': f.supplier || '',
+          'Barcode': it.barcode || '',
+          'Nama Barang': it.nama_barang || '',
+          'Qty Masuk': Number(it.qty) || 0,
+          'Harga Beli (Rp)': Number(it.harga_beli) || 0,
+          'Expired Date': it.expired_date || '-',
+          'Subtotal (Rp)': Number(it.subtotal) || 0
+        });
+      });
+    });
+
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsFaktur), 'Rekap Faktur');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsItems), 'Rincian Barang');
+    XLSX.writeFile(wb, `Riwayat_Pembelian_IslamMart_${tglStr}.xlsx`);
+    showToast('File Excel berhasil diunduh!', 'success');
+    return;
+  }
+
+  // Fallback otomatis ke .xls jika library XLSX tidak dimuat
+  var html = `
+    <table border="1">
+      <thead>
+        <tr>
+          <th>No</th><th>No Faktur</th><th>Tanggal</th><th>Unit</th><th>Supplier</th>
+          <th>Metode</th><th>Jatuh Tempo</th><th>Status</th><th>Total (Rp)</th><th>Petugas</th><th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${list.map((f, i) => `
+          <tr>
+            <td>${i + 1}</td><td>${f.no_faktur}</td><td>${f.tanggal}</td><td>${f.unit_toko}</td><td>${f.supplier}</td>
+            <td>${f.metode_bayar}</td><td>${f.jatuh_tempo || '-'}</td><td>${f.status_bayar}</td>
+            <td>${Number(f.total_nominal) || 0}</td><td>${f.petugas || '-'}</td><td>${f.catatan || '-'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+  var blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Riwayat_Pembelian_IslamMart_${tglStr}.xls`;
+  a.click();
+  showToast('File Excel berhasil diunduh!', 'success');
 }
