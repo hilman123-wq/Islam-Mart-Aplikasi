@@ -933,8 +933,19 @@ function tarikPOKePembelian(poId) {
 }
 
 // =========================================================================
-// AUTO-INJECT TOMBOL "PUSAT KONTROL DC" KE POPUP MENU PERSEDIAAN
+// AUTO-INJECT TOMBOL "PUSAT KONTROL DC" (KHUSUS ADMIN & GUDANG PUSAT DC)
 // =========================================================================
+function cekBolehAksesDC() {
+  if (typeof bolehAksesPusatDC === 'function') return bolehAksesPusatDC();
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  if (!u) return false;
+  var roleLow = String(u.role || '').toLowerCase();
+  var imLow = String(u.im || '').toLowerCase();
+  var isAdmin = ['admin', 'administrator', 'kepala islam mart', 'kepala administrasi', 'kepala toko'].some(r => roleLow.includes(r));
+  var isDC = roleLow.includes('gudang pusat') || (roleLow.includes('gudang') && imLow === 'gudang pusat');
+  return isAdmin || isDC;
+}
+
 (function hookPersediaanMenuDC() {
   function pasangHook() {
     var origOpenGrouped = window.openGroupedMenu;
@@ -943,7 +954,12 @@ function tarikPOKePembelian(poId) {
         origOpenGrouped.apply(this, arguments);
         if (group === 'persediaan') {
           var grid = document.getElementById('mobileMoreMenuGrid');
-          if (grid && !document.getElementById('btnMenuPusatKontrolDC')) {
+          var existingBtn = document.getElementById('btnMenuPusatKontrolDC');
+          if (!cekBolehAksesDC()) {
+            if (existingBtn) existingBtn.remove();
+            return;
+          }
+          if (grid && !existingBtn) {
             var btn = document.createElement('button');
             btn.id = 'btnMenuPusatKontrolDC';
             btn.type = 'button';

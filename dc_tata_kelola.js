@@ -40,6 +40,11 @@ function getRoleProfile() {
   };
 }
 
+function bolehAksesPusatDC() {
+  var p = getRoleProfile();
+  return Boolean(p.user && (p.isSuperAdmin || p.isGudangDC));
+}
+
 function terapkanHakAksesRole() {
   var p = getRoleProfile();
   if (!p.user) return;
@@ -105,6 +110,8 @@ function terapkanHakAksesRole() {
   if (tabPO) tabPO.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
   if (tabReturSup) tabReturSup.style.display = bolehPOdanReturSup ? 'inline-flex' : 'none';
   if (tabKonsolidasi) tabKonsolidasi.style.display = (p.isSuperAdmin || p.isKeuangan) ? 'inline-flex' : 'none';
+  var btnMutasiDC = document.getElementById('btnMutasiPusatKontrolDC');
+  if (btnMutasiDC) btnMutasiDC.style.display = bolehAksesPusatDC() ? 'flex' : 'none';
 }
 
 // =========================================================================
@@ -324,17 +331,17 @@ function injectTataKelolaUI() {
   var origBuka = window.bukaPusatKontrolDC;
   if (typeof origBuka === 'function' && !origBuka._tataKelolaWrapped) {
     window.bukaPusatKontrolDC = function (tabAwal) {
-      var p = getRoleProfile();
-      var defaultTab = tabAwal;
-      if (!defaultTab) {
-        defaultTab = (p.isGudangCabang || p.isKasirOperasional) ? 'expired' : 'dashboard';
+      if (!bolehAksesPusatDC()) {
+        if (typeof showToast === 'function') {
+          showToast('Akses ditolak! Pusat Kontrol DC hanya untuk Admin & Gudang Pusat (DC).', 'error');
+        }
+        return;
       }
-      origBuka.call(this, defaultTab);
+      origBuka.call(this, tabAwal || 'dashboard');
       terapkanHakAksesRole();
     };
     window.bukaPusatKontrolDC._tataKelolaWrapped = true;
   }
-}
 
 // =========================================================================
 // 3. LOGIKA RETUR DC KE SUPPLIER (POTONG HUTANG TEMPO + NOTA A4)
