@@ -535,6 +535,13 @@ async function verifikasiReturDC(returId, masukStokDC) {
 function initTabOrderPO() {
   var tgl = document.getElementById('poTanggal');
   if (tgl && !tgl.value) tgl.value = new Date().toISOString().split('T')[0];
+
+  var supInp = document.getElementById('poSupplier');
+  if (supInp && !supInp.getAttribute('list')) {
+    supInp.setAttribute('list', 'supplierMasterDatalist');
+  }
+
+  pasangLiveDropdownPO();
   renderCartPO();
   loadDaftarPO();
 }
@@ -583,52 +590,145 @@ async function tarikStokMenipisKePO() {
   }
 }
 
-async function cariBarangPO(e) {
-  if (e.key !== 'Enter') return;
-  e.preventDefault();
+function pasangLiveDropdownPO() {
   var inp = document.getElementById('poScanInput');
-  var q = inp.value.trim();
-  if (!q) return;
+  if (!inp || inp.dataset.liveSearchReady) return;
+  inp.dataset.liveSearchReady = '1';
 
+  var wrapper = document.createElement('div');
+  wrapper.className = 'relative w-full';
+  inp.parentNode.insertBefore(wrapper, inp);
+  wrapper.appendChild(inp);
+
+  var dropdown = document.createElement('div');
+  dropdown.id = 'poLiveSearchDropdown';
+  dropdown.style.display = 'none';
+  dropdown.className = 'absolute left-0 right-0 top-full mt-1 bg-white border-2 border-blue-300 rounded-2xl shadow-xl z-50 max-h-64 overflow-y-auto divide-y divide-slate-100';
+  wrapper.appendChild(dropdown);
+
+  var timer = null;
+  inp.addEventListener('input', function () {
+    clearTimeout(timer);
+    var q = inp.value.trim();
+    if (q.length < 2) {
+      dropdown.style.display = 'none';
+      return;
+    }
+    timer = setTimeout(() => jalankanPencarianKatalogPO(q, false), 250);
+  });
+
+  document.addEventListener('click', function (ev) {
+    if (!wrapper.contains(ev.target)) {
+      dropdown.style.display = 'none';
+    }
+  });
+}
+
+function tambahItemMasterKeCartPO(b) {
+  var bc = String(b.barcode || b.nama);
+  var existing = window.poCart.find(x => x.barcode === bc);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    window.poCart.push({
+      barcode: bc,
+      nama: b.nama,
+      qty: 1,
+      harga_beli: Number(b.harga_beli) || 0,
+      isi_per_dus: Math.max(1, Number(b.isi_per_dus) || 1),
+      stok_saat_ini: Number(b.stok_unit) || 0
+    });
+  }
+  var inp = document.getElementById('poScanInput');
+  var dropdown = document.getElementById('poLiveSearchDropdown');
+  if (inp) inp.value = '';
+  if (dropdown) dropdown.style.display = 'none';
+  renderCartPO();
+}
+
+async function jalankanPencarianKatalogPO(q, isEnterKey) {
   var unit = document.getElementById('poUnitToko')?.value || 'Gudang Pusat';
+  var dropdown = document.getElementById('poLiveSearchDropdown');
   var cleanQ = q.replace(/,/g, ' ');
 
-  showLoading('Mencari barang...');
+  if (isEnterKey) showLoading('Mencari barang di katalog...');
   try {
     const { data, error } = await supaClient
       .from('master_barang')
       .select('*')
-      .eq('im', unit)
       .or(`barcode.eq.${cleanQ},nama.ilike.%${cleanQ}%`)
-      .limit(15);
+      .limit(60);
 
-    hideLoading();
+    if (isEnterKey) hideLoading();
     if (error) throw error;
+
     if (!data || data.length === 0) {
-      return showToast('Barang tidak ditemukan di ' + unit + '!', 'error');
+      if (dropdown) {
+        dropdown.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">Barang tidak ditemukan di Master Barang.</div>';
+        dropdown.style.display = 'block';
+      }
+      if (isEnterKey) showToast('Barang tidak ditemukan di Master Barang!', 'error');
+      return;
     }
 
-    var b = data.find(x => String(x.barcode) === q) || data[0];
-    var bc = String(b.barcode || b.nama);
-    var existing = window.poCart.find(x => x.barcode === bc);
-    if (existing) {
-      existing.qty += 1;
-    } else {
-      window.poCart.push({
-        barcode: bc,
-        nama: b.nama,
-        qty: 1,
-        harga_beli: Number(b.harga_beli) || 0,
-        isi_per_dus: Math.max(1, Number(b.isi_per_dus) || 1),
-        stok_saat_ini: Number(b.qty) || 0
-      });
+    var mapBarang = {};
+    data.forEach(item => {
+      var key = String(item.barcode || item.nama).trim().toLowerCase();
+      var isUnitTarget = String(item.im || '').toLowerCase() === unit.toLowerCase();
+      if (!mapBarang[key]) {
+        mapBarang[key] = {
+          ...item,
+          stok_unit: isUnitTarget ? (Number(item.qty) || 0) : 0,
+          unit_sumber: item.im || '-'
+        };
+      } else if (isUnitTarget) {
+        mapBarang[key].stok_unit = Number(item.qty) || 0;
+        mapBarang[key].harga_beli = Number(item.harga_beli) || mapBarang[key].harga_beli;
+        mapBarang[key].isi_per_dus = Number(item.isi_per_dus) || mapBarang[key].isi_per_dus;
+        mapBarang[key].unit_sumber = unit;
+      }
+    });
+
+    var list = Object.values(mapBarang);
+
+    var exactBarcode = list.find(x => String(x.barcode).trim() === q);
+    if (isEnterKey && (exactBarcode || list.length === 1)) {
+      tambahItemMasterKeCartPO(exactBarcode || list[0]);
+      return;
     }
-    inp.value = '';
-    renderCartPO();
+
+    if (dropdown) {
+      dropdown.innerHTML = '';
+      list.slice(0, 25).forEach(b => {
+        var row = document.createElement('div');
+        row.className = 'p-2.5 hover:bg-blue-50 cursor-pointer flex items-center justify-between gap-2 transition';
+        row.onclick = () => tambahItemMasterKeCartPO(b);
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="font-black text-xs text-slate-800 truncate">${b.nama}</div>
+            <div class="text-[10px] font-mono text-slate-500">
+              ${b.barcode || '-'} • Stok ${unit}: <b class="${b.stok_unit > 0 ? 'text-emerald-700' : 'text-rose-600'}">${b.stok_unit}</b> • Est. HPP: <b>Rp ${(Number(b.harga_beli) || 0).toLocaleString('id-ID')}</b>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-black shrink-0">+ Pilih</span>
+        `;
+        dropdown.appendChild(row);
+      });
+      dropdown.style.display = 'block';
+    }
   } catch (err) {
-    hideLoading();
+    if (isEnterKey) hideLoading();
     showToast('Gagal mencari barang: ' + err.message, 'error');
   }
+}
+
+async function cariBarangPO(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  pasangLiveDropdownPO();
+  var q = (document.getElementById('poScanInput')?.value || '').trim();
+  if (!q) return;
+  await jalankanPencarianKatalogPO(q, true);
 }
 
 function updateItemPO(idx, field, val) {
