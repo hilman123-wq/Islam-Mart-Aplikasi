@@ -4538,6 +4538,9 @@
               class="py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50">
               <i class="fa-solid fa-truck-fast"></i> <span>3. Saran Kirim DC</span>
             </button>
+            <button type="button" onclick="bukaPusatKontrolDC('dashboard')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs active:scale-95 transition">
+            <i class="fa-solid fa-gauge-high"></i> Pusat Kontrol DC & PO
+            </button>
           </div>
 
           <!-- SUB-TAB 1: TOP 10 TERLARIS -->
@@ -6080,6 +6083,7 @@
     <script src="retur.js"></script>
     <script src="promo.js"></script>
     <script src="analitik.js"></script>
+    <script src="dc_lanjutan.js"></script>
       
 
      
@@ -6094,16 +6098,21 @@
       }
     </script>
 
+
+
     <!-- MODAL QUICK ADD BARANG BARU DARI PEMBELIAN -->
-<div id="beliQuickAddModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
-  <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
-    <div class="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
-      <div>
-        <h3 class="font-black text-sm">Tambah Barang Baru ke Master</h3>
-        <p class="text-[11px] text-emerald-100">Unit: <b id="qaBeliUnitLabel">Gudang Pusat</b> (Langsung masuk keranjang faktur)</p>
-      </div>
+    <div id="beliQuickAddModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
+      <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div class="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
+          <div>
+            <h3 class="font-black text-sm">Tambah Barang Baru ke Master</h3>
+            <p class="text-[11px] text-emerald-100">Unit: <b id="qaBeliUnitLabel">Gudang Pusat</b> (Langsung masuk keranjang faktur)</p>
+          </div>
       <button type="button" onclick="tutupModalQuickAddBeli()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-black">✕</button>
     </div>
+    <button type="button" onclick="bukaModalTarikPOBeli()" class="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 shadow-xs active:scale-95 transition">
+      <i class="fa-solid fa-file-import"></i> Tarik dari PO
+    </button> 
 
     <form onsubmit="simpanQuickAddBeli(event)" class="p-5 space-y-3 text-xs">
       <div>
@@ -6221,6 +6230,176 @@
       <button type="button" onclick="document.getElementById('roPilihBarangModal').style.display='none'" class="w-7 h-7 rounded-full bg-white/20 font-black">✕</button>
     </div>
     <div id="roPilihBarangList" class="p-4 space-y-2 max-h-80 overflow-y-auto"></div>
+  </div>
+</div>
+<!-- MODAL PUSAT KONTROL DC (DASHBOARD, RADAR EXPIRED, RETUR CABANG & ORDER PO) -->
+<div id="dcPusatKontrolModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-2 sm:p-4">
+  <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+      <div>
+        <h3 class="font-black text-sm">Pusat Kontrol DC, Retur Cabang & Purchase Order</h3>
+        <p class="text-[11px] text-slate-300">Valuasi Aset • Radar Expired (FEFO) • Retur Cabang • Order PO Supplier</p>
+      </div>
+      <button type="button" onclick="tutupPusatKontrolDC()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center font-black">✕</button>
+    </div>
+
+    <!-- NAVIGASI TAB -->
+    <div class="px-4 py-2.5 bg-slate-50 border-b flex items-center gap-2 overflow-x-auto shrink-0">
+      <button type="button" id="dcTabBtn_dashboard" onclick="switchDcKontrolTab('dashboard')">📊 Valuasi & Audit</button>
+      <button type="button" id="dcTabBtn_expired" onclick="switchDcKontrolTab('expired')">⏰ Radar Expired</button>
+      <button type="button" id="dcTabBtn_retur" onclick="switchDcKontrolTab('retur')">↩️ Retur Cabang</button>
+      <button type="button" id="dcTabBtn_po" onclick="switchDcKontrolTab('po')">📝 Order PO Supplier</button>
+    </div>
+
+    <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 text-xs">
+      <!-- PANE 1: DASHBOARD VALUASI & AUDIT -->
+      <div id="dcPane_dashboard" class="space-y-5">
+        <div>
+          <h4 class="font-black text-slate-800 uppercase text-[11px] mb-2">1. Valuasi Aset Stok per Unit</h4>
+          <div id="dcValuasiCards" class="grid grid-cols-1 sm:grid-cols-4 gap-3"></div>
+        </div>
+
+        <div>
+          <h4 class="font-black text-slate-800 uppercase text-[11px] mb-2">2. Radar Tagihan Supplier Tempo</h4>
+          <div class="overflow-x-auto border rounded-2xl">
+            <table class="w-full text-left">
+              <thead class="bg-slate-100 text-[10px] uppercase">
+                <tr><th class="p-2.5">No. Faktur</th><th class="p-2.5">Supplier</th><th class="p-2.5 text-center">Jatuh Tempo</th><th class="p-2.5 text-right">Tagihan</th><th class="p-2.5 text-center">Aksi</th></tr>
+              </thead>
+              <tbody id="dcAuditTempoBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-black text-slate-800 uppercase text-[11px] mb-2">3. Log Audit Selisih Mutasi Cabang</h4>
+          <div class="overflow-x-auto border rounded-2xl">
+            <table class="w-full text-left">
+              <thead class="bg-slate-100 text-[10px] uppercase">
+                <tr><th class="p-2.5">No. Mutasi</th><th class="p-2.5">Rute</th><th class="p-2.5">Keterangan Selisih</th><th class="p-2.5 text-center">Penerima</th></tr>
+              </thead>
+              <tbody id="dcAuditSelisihBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANE 2: RADAR EXPIRED (FEFO) -->
+      <div id="dcPane_expired" style="display:none;" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="font-black text-slate-800">Pemantauan Tanggal Kadaluarsa (Urut Terdekat)</div>
+          <select id="dcExpFilterUnit" onchange="loadRadarExpiredDC()" class="p-2 bg-slate-50 border rounded-xl font-bold">
+            <option value="ALL">Semua Unit</option>
+            <option value="Gudang Pusat">Gudang Pusat</option>
+            <option value="Banin">Banin</option>
+            <option value="Banat">Banat</option>
+            <option value="Kantin Daycare">Kantin Daycare</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto border rounded-2xl">
+          <table class="w-full text-left">
+            <thead class="bg-slate-100 text-[10px] uppercase">
+              <tr><th class="p-2.5">Barang</th><th class="p-2.5">Unit</th><th class="p-2.5 text-center">Tgl Expired</th><th class="p-2.5 text-center">Status</th><th class="p-2.5 text-center">Qty Masuk</th><th class="p-2.5">Ref Faktur</th></tr>
+            </thead>
+            <tbody id="dcRadarExpiredBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE 3: RETUR CABANG KE DC -->
+      <div id="dcPane_retur" style="display:none;" class="space-y-4">
+        <div class="bg-rose-50/50 p-4 rounded-2xl border border-rose-200 space-y-3">
+          <div class="font-black text-rose-800">Buat Retur Barang Cabang ke Gudang Pusat</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="returUnitAsal" class="p-2 bg-white border rounded-xl font-bold">
+              <option value="Banin">Dari: Banin</option>
+              <option value="Banat">Dari: Banat</option>
+              <option value="Kantin Daycare">Dari: Kantin Daycare</option>
+            </select>
+            <input type="date" id="returTanggal" class="p-2 bg-white border rounded-xl font-bold">
+            <input type="text" id="returCatatan" placeholder="Catatan retur..." class="p-2 bg-white border rounded-xl">
+          </div>
+          <input type="text" id="returScanInput" onkeydown="cariBarangRetur(event)" placeholder="Scan barcode / ketik nama barang cabang lalu Enter..."
+            class="w-full p-2.5 bg-white border-2 border-rose-300 rounded-xl font-bold outline-none">
+          <div class="overflow-x-auto bg-white border rounded-xl">
+            <table class="w-full text-left">
+              <thead class="bg-slate-100 text-[10px] uppercase">
+                <tr><th class="p-2">Barang</th><th class="p-2 text-center">Qty Retur</th><th class="p-2">Alasan Retur</th><th class="p-2 text-center">Hapus</th></tr>
+              </thead>
+              <tbody id="returCartBody" class="divide-y"></tbody>
+            </table>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="kirimReturKeDC()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black">Kirim Retur ke DC</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border rounded-2xl">
+          <table class="w-full text-left">
+            <thead class="bg-slate-100 text-[10px] uppercase">
+              <tr><th class="p-2.5">No. Retur</th><th class="p-2.5">Cabang</th><th class="p-2.5">Rincian Barang</th><th class="p-2.5 text-center">Status</th><th class="p-2.5 text-center">Verifikasi DC</th></tr>
+            </thead>
+            <tbody id="returHistoryBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE 4: ORDER PO SUPPLIER -->
+      <div id="dcPane_po" style="display:none;" class="space-y-4">
+        <div class="bg-blue-50/50 p-4 rounded-2xl border border-blue-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-black text-blue-900">Buat Purchase Order (PO) ke Supplier</span>
+            <button type="button" onclick="tarikStokMenipisKePO()" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[11px] font-black">
+              ⚡ Tarik Stok Menipis DC (≤ 10 Pcs)
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <select id="poUnitToko" class="p-2 bg-white border rounded-xl font-bold">
+              <option value="Gudang Pusat">Gudang Pusat</option>
+              <option value="Banin">Banin</option>
+              <option value="Banat">Banat</option>
+            </select>
+            <input type="text" id="poSupplier" placeholder="Nama Supplier *" class="p-2 bg-white border rounded-xl font-bold">
+            <input type="date" id="poTanggal" class="p-2 bg-white border rounded-xl font-bold">
+            <input type="text" id="poCatatan" placeholder="Catatan PO..." class="p-2 bg-white border rounded-xl">
+          </div>
+          <input type="text" id="poScanInput" onkeydown="cariBarangPO(event)" placeholder="Scan barcode / ketik nama barang lalu Enter..."
+            class="w-full p-2.5 bg-white border-2 border-blue-300 rounded-xl font-bold outline-none">
+          <div class="overflow-x-auto bg-white border rounded-xl">
+            <table class="w-full text-left">
+              <thead class="bg-slate-100 text-[10px] uppercase">
+                <tr><th class="p-2">Barang</th><th class="p-2 text-center">Qty Order</th><th class="p-2 text-right">Est. Harga</th><th class="p-2 text-right">Subtotal</th><th class="p-2 text-center">Hapus</th></tr>
+              </thead>
+              <tbody id="poCartBody" class="divide-y"></tbody>
+            </table>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="font-bold">Total Estimasi: <span id="poTotalEstimasiDisplay" class="font-mono font-black text-blue-700 text-sm">Rp 0</span></div>
+            <button type="button" onclick="simpanOrderPO()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black">Simpan PO</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border rounded-2xl">
+          <table class="w-full text-left">
+            <thead class="bg-slate-100 text-[10px] uppercase">
+              <tr><th class="p-2.5">No. PO</th><th class="p-2.5">Supplier</th><th class="p-2.5 text-right">Est. Total</th><th class="p-2.5 text-center">Status</th><th class="p-2.5 text-center">Aksi</th></tr>
+            </thead>
+            <tbody id="poHistoryBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PILIH PO DI HALAMAN PEMBELIAN -->
+<div id="beliTarikPOModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="px-5 py-3.5 bg-blue-600 text-white flex items-center justify-between">
+      <h3 class="font-black text-xs uppercase">Pilih Purchase Order (PO) Aktif</h3>
+      <button type="button" onclick="document.getElementById('beliTarikPOModal').style.display='none'" class="w-7 h-7 rounded-full bg-white/20 font-black">✕</button>
+    </div>
+    <div id="beliTarikPOList" class="p-4 space-y-2 max-h-80 overflow-y-auto"></div>
   </div>
 </div>
 

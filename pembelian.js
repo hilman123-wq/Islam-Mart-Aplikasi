@@ -382,6 +382,14 @@ async function simpanFakturPembelian() {
       recordSystemLog('PEMBELIAN GUDANG', `Input faktur ${noFaktur} (${supplier}) - ${unitToko} Rp ${totalNominal.toLocaleString('id-ID')}`);
     }
 
+    if (window.activePOBeingProcessed && window.activePOBeingProcessed.id) {
+      await supaClient.from('purchase_order_dc').update({
+        status: 'Selesai',
+        no_faktur_ref: noFaktur
+      }).eq('id', window.activePOBeingProcessed.id);
+      window.activePOBeingProcessed = null;
+    }
+    
     // Reset Form
     window.beliCart = [];
     document.getElementById('beliNoFaktur').value = '';

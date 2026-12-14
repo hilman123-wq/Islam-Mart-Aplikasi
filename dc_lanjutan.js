@@ -1,0 +1,933 @@
+// =========================================================================
+// MODUL TERPADU: DASHBOARD DC, RADAR EXPIRED, RETUR CABANG & ORDER PO
+// =========================================================================
+
+window.dcLanjutanCurrentTab = 'dashboard';
+window.returCart = [];
+window.cachedReturList = [];
+window.poCart = [];
+window.cachedPOList = [];
+window.activePOBeingProcessed = null;
+
+function bukaPusatKontrolDC(tabAwal) {
+  var modal = document.getElementById('dcPusatKontrolModal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  switchDcKontrolTab(tabAwal || window.dcLanjutanCurrentTab || 'dashboard');
+}
+
+function tutupPusatKontrolDC() {
+  var modal = document.getElementById('dcPusatKontrolModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function switchDcKontrolTab(tab) {
+  window.dcLanjutanCurrentTab = tab;
+  var tabs = ['dashboard', 'expired', 'retur', 'po'];
+  tabs.forEach(t => {
+    var pane = document.getElementById('dcPane_' + t);
+    var btn = document.getElementById('dcTabBtn_' + t);
+    if (pane) pane.style.display = (t === tab) ? 'block' : 'none';
+    if (btn) {
+      btn.className = (t === tab)
+        ? 'px-3.5 py-2 rounded-xl text-xs font-black bg-indigo-600 text-white shadow-xs transition shrink-0'
+        : 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0';
+    }
+  });
+
+  if (tab === 'dashboard') loadDashboardEksekutifDC();
+  else if (tab === 'expired') loadRadarExpiredDC();
+  else if (tab === 'retur') initTabReturCabang();
+  else if (tab === 'po') initTabOrderPO();
+}
+
+// =========================================================================
+// 1. DASHBOARD EKSEKUTIF DC (VALUASI ASET, HUTANG TEMPO & AUDIT SELISIH)
+// =========================================================================
+async function loadDashboardEksekutifDC() {
+  var wrapValuasi = document.getElementById('dcValuasiCards');
+  var tbTempo = document.getElementById('dcAuditTempoBody');
+  var tbSelisih = document.getElementById('dcAuditSelisihBody');
+
+  if (wrapValuasi) wrapValuasi.innerHTML = '<div class="col-span-full py-6 text-center text-slate-400 text-xs">Menghitung valuasi aset seluruh unit...</div>';
+
+  try {
+    // A. Hitung Valuasi Stok per Unit
+    const { data: allBarang, error: errBrg } = await supaClient
+      .from('master_barang')
+      .select('im, qty, harga_beli, harga_jual');
+    if (errBrg) throw errBrg;
+
+    var units = ['Gudang Pusat', 'Banin', 'Banat', 'Kantin Daycare'];
+    var stats = {};
+    units.forEach(u => {
+      stats[u] = { sku: 0, pcs: 0, modal: 0, omzet: 0 };
+    });
+
+    (allBarang || []).forEach(b => {
+      var u = units.find(x => String(b.im || '').toLowerCase() === x.toLowerCase()) || 'Lainnya';
+      if (!stats[u]) stats[u] = { sku: 0, pcs: 0, modal: 0, omzet: 0 };
+      var q = Math.max(0, Number(b.qty) || 0);
+      var hb = Math.max(0, Number(b.harga_beli) || 0);
+      var hj = Math.max(0, Number(b.harga_jual) || 0);
+      stats[u].sku += 1;
+      stats[u].pcs += q;
+      stats[u].modal += (q * hb);
+      stats[u].omzet += (q * hj);
+    });
+
+    var grandModal = 0, grandOmzet = 0, grandPcs = 0;
+    units.forEach(u => {
+      grandModal += stats[u].modal;
+      grandOmzet += stats[u].omzet;
+      grandPcs += stats[u].pcs;
+    });
+
+    if (wrapValuasi) {
+      var cardsHtml = `
+        <div class="p-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-700 text-white shadow-sm col-span-full sm:col-span-2">
+          <div class="text-[10px] font-black uppercase tracking-wider text-indigo-100">Total Valuasi Aset Islam Mart</div>
+          <div class="text-xl font-black font-mono mt-1">Rp ${grandModal.toLocaleString('id-ID')}</div>
+          <div class="text-[11px] text-indigo-100 mt-1">
+            Potensi Jual: <b>Rp ${grandOmzet.toLocaleString('id-ID')}</b> • Fisik: <b>${grandPcs.toLocaleString('id-ID')} Pcs</b>
+          </div>
+        </div>
+      `;
+
+      units.forEach(u => {
+        var s = stats[u];
+        cardsHtml += `
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between">
+              <span class="font-black text-xs text-slate-800">${u}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border text-slate-600">${s.sku} SKU</span>
+            </div>
+            <div class="font-mono font-black text-sm text-blue-700 mt-1.5">Rp ${s.modal.toLocaleString('id-ID')}</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">${s.pcs.toLocaleString('id-ID')} Pcs • Jual: Rp ${s.omzet.toLocaleString('id-ID')}</div>
+          </div>
+        `;
+      });
+      wrapValuasi.innerHTML = cardsHtml;
+    }
+
+    // B. Daftar Hutang Supplier Tempo
+    const { data: listTempo } = await supaClient
+      .from('pembelian_faktur')
+      .select('*')
+      .eq('status_bayar', 'Tempo')
+      .order('jatuh_tempo', { ascending: true })
+      .limit(30);
+
+    if (tbTempo) {
+      if (!listTempo || listTempo.length === 0) {
+        tbTempo.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Tidak ada faktur Tempo yang belum lunas.</td></tr>';
+      } else {
+        var today = new Date().toISOString().split('T')[0];
+        tbTempo.innerHTML = listTempo.map(f => {
+          var lewat = f.jatuh_tempo && f.jatuh_tempo <= today;
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2 px-3 font-mono font-bold text-slate-800">${f.no_faktur}</td>
+              <td class="py-2 px-3 font-bold">${f.supplier} <span class="text-[10px] text-slate-400">(${f.unit_toko})</span></td>
+              <td class="py-2 px-3 text-center">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${lewat ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-amber-100 text-amber-800'}">
+                  ${f.jatuh_tempo || '-'}
+                </span>
+              </td>
+              <td class="py-2 px-3 text-right font-mono font-black text-rose-700">Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</td>
+              <td class="py-2 px-3 text-center">
+                <button type="button" onclick="lunasiDariDashboardDC('${f.id}', '${f.no_faktur}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black">Lunasi</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    // C. Audit Selisih Mutasi Cabang
+    const { data: listSelisih } = await supaClient
+      .from('mutasi_stok')
+      .select('*')
+      .eq('status', 'Diterima (Selisih)')
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (tbSelisih) {
+      if (!listSelisih || listSelisih.length === 0) {
+        tbSelisih.innerHTML = '<tr><td colspan="4" class="py-5 text-center text-emerald-600 font-bold">Semua pengiriman mutasi diterima klop tanpa selisih.</td></tr>';
+      } else {
+        tbSelisih.innerHTML = listSelisih.map(m => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 font-mono font-black text-rose-700">${m.no_mutasi}<div class="text-[10px] text-slate-400 font-sans">${m.tanggal}</div></td>
+            <td class="py-2 px-3 font-bold text-slate-700">${m.unit_asal} → ${m.unit_tujuan}</td>
+            <td class="py-2 px-3 text-[11px] text-slate-600">${m.catatan || '-'}</td>
+            <td class="py-2 px-3 text-center text-[10px] font-bold text-slate-500">${m.petugas_terima || '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    showToast('Gagal memuat Dashboard DC: ' + err.message, 'error');
+  }
+}
+
+async function lunasiDariDashboardDC(id, noFaktur) {
+  if (!confirm(`Tandai faktur Tempo ${noFaktur} sudah LUNAS?`)) return;
+  showLoading('Melunasi faktur...');
+  try {
+    const { error } = await supaClient.from('pembelian_faktur').update({ status_bayar: 'Lunas' }).eq('id', id);
+    hideLoading();
+    if (error) throw error;
+    showToast(`Faktur ${noFaktur} lunas!`, 'success');
+    loadDashboardEksekutifDC();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// 2. RADAR EXPIRED (FEFO) & PERINGATAN KADALUARSA
+// =========================================================================
+async function loadRadarExpiredDC() {
+  var tb = document.getElementById('dcRadarExpiredBody');
+  var fUnit = document.getElementById('dcExpFilterUnit')?.value || 'ALL';
+  if (!tb) return;
+
+  tb.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Memindai tanggal kadaluarsa barang masuk...</td></tr>';
+  try {
+    const { data, error } = await supaClient
+      .from('pembelian_items')
+      .select('*, pembelian_faktur(no_faktur, unit_toko, supplier, tanggal)')
+      .not('expired_date', 'is', null)
+      .neq('expired_date', '')
+      .order('expired_date', { ascending: true })
+      .limit(150);
+
+    if (error) throw error;
+
+    var now = new Date();
+    now.setHours(0, 0, 0, 0);
+
+    var filtered = (data || []).filter(it => {
+      var u = it.pembelian_faktur?.unit_toko || '';
+      return fUnit === 'ALL' || u === fUnit;
+    });
+
+    if (filtered.length === 0) {
+      tb.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada data tanggal kadaluarsa yang tercatat.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = filtered.map(it => {
+      var expDate = new Date(it.expired_date + 'T00:00:00');
+      var diffDays = Math.ceil((expDate - now) / (1000 * 60 * 60 * 24));
+      var badge = '';
+      if (diffDays < 0) {
+        badge = `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">EXPIRED (${Math.abs(diffDays)} hr lalu)</span>`;
+      } else if (diffDays <= 30) {
+        badge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black">KRITIS (${diffDays} hr lagi)</span>`;
+      } else if (diffDays <= 60) {
+        badge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">WASPADA (${diffDays} hr lagi)</span>`;
+      } else {
+        badge = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Aman (${diffDays} hr)</span>`;
+      }
+
+      var fk = it.pembelian_faktur || {};
+      return `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3">
+            <div class="font-black text-slate-800">${it.nama_barang}</div>
+            <div class="text-[10px] font-mono text-slate-400">${it.barcode || '-'}</div>
+          </td>
+          <td class="py-2.5 px-3 font-bold text-slate-700">${fk.unit_toko || '-'}</td>
+          <td class="py-2.5 px-3 text-center font-mono font-black text-slate-800">${it.expired_date}</td>
+          <td class="py-2.5 px-3 text-center">${badge}</td>
+          <td class="py-2.5 px-3 text-center font-bold">${it.qty} Pcs</td>
+          <td class="py-2.5 px-3 text-[10px] text-slate-500">${fk.supplier || '-'} (${fk.no_faktur || '-'})</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    tb.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-rose-500">Gagal memuat radar expired: ${err.message}</td></tr>`;
+  }
+}
+
+// =========================================================================
+// 3. RETUR CABANG KE GUDANG PUSAT (DC)
+// =========================================================================
+function initTabReturCabang() {
+  var tgl = document.getElementById('returTanggal');
+  if (tgl && !tgl.value) tgl.value = new Date().toISOString().split('T')[0];
+  renderCartRetur();
+  loadDaftarRetur();
+}
+
+async function cariBarangRetur(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  var inp = document.getElementById('returScanInput');
+  var q = inp.value.trim();
+  if (!q) return;
+
+  var unitAsal = document.getElementById('returUnitAsal').value;
+  var cleanQ = q.replace(/,/g, ' ');
+
+  showLoading('Mencari stok di ' + unitAsal + '...');
+  try {
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', unitAsal)
+      .or(`barcode.eq.${cleanQ},nama.ilike.%${cleanQ}%`)
+      .limit(20);
+
+    hideLoading();
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      return showToast('Barang tidak ditemukan di ' + unitAsal + '!', 'error');
+    }
+
+    var ref = data.find(b => String(b.barcode) === q) || data[0];
+    if ((Number(ref.qty) || 0) <= 0) {
+      return showToast(`Stok "${ref.nama}" di ${unitAsal} kosong (0)!`, 'error');
+    }
+
+    var idx = window.returCart.findIndex(x => x.id === ref.id);
+    if (idx >= 0) {
+      window.returCart[idx].qty = Math.min(Number(ref.qty), window.returCart[idx].qty + 1);
+    } else {
+      window.returCart.push({
+        id: ref.id,
+        barcode: ref.barcode || '',
+        nama: ref.nama,
+        kategori: ref.kategori || 'Lainnya',
+        harga_beli: Number(ref.harga_beli) || 0,
+        harga_jual: Number(ref.harga_jual) || 0,
+        stok_asal: Number(ref.qty) || 0,
+        qty: 1,
+        alasan: 'Mendekati Expired'
+      });
+    }
+    inp.value = '';
+    renderCartRetur();
+  } catch (err) {
+    hideLoading();
+    showToast('Error cari barang retur: ' + err.message, 'error');
+  }
+}
+
+function updateItemRetur(idx, field, val) {
+  var it = window.returCart[idx];
+  if (!it) return;
+  if (field === 'qty') {
+    var n = parseInt(val, 10) || 0;
+    if (n <= 0) window.returCart.splice(idx, 1);
+    else it.qty = Math.min(it.stok_asal, n);
+  } else if (field === 'alasan') {
+    it.alasan = val;
+  }
+  renderCartRetur();
+}
+
+function renderCartRetur() {
+  var tb = document.getElementById('returCartBody');
+  if (!tb) return;
+  if (window.returCart.length === 0) {
+    tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Belum ada barang yang akan diretur ke DC.</td></tr>';
+    return;
+  }
+
+  tb.innerHTML = window.returCart.map((it, idx) => `
+    <tr>
+      <td class="py-2 px-3">
+        <div class="font-black text-slate-800">${it.nama}</div>
+        <div class="text-[10px] font-mono text-slate-400">${it.barcode || '-'} • Stok Cabang: ${it.stok_asal}</div>
+      </td>
+      <td class="py-2 px-2 text-center">
+        <input type="number" min="1" max="${it.stok_asal}" value="${it.qty}" onchange="updateItemRetur(${idx}, 'qty', this.value)"
+          class="w-16 p-1.5 bg-rose-50 border border-rose-300 rounded-lg text-center font-black text-rose-900">
+      </td>
+      <td class="py-2 px-2">
+        <select onchange="updateItemRetur(${idx}, 'alasan', this.value)" class="w-full p-1.5 bg-slate-50 border rounded-lg text-[11px] font-bold">
+          <option value="Mendekati Expired" ${it.alasan === 'Mendekati Expired' ? 'selected' : ''}>Mendekati Expired</option>
+          <option value="Rusak / Kemasan Penyok" ${it.alasan === 'Rusak / Kemasan Penyok' ? 'selected' : ''}>Rusak / Kemasan Penyok</option>
+          <option value="Overstock / Kurang Laku" ${it.alasan === 'Overstock / Kurang Laku' ? 'selected' : ''}>Overstock / Kurang Laku</option>
+          <option value="Salah Kirim DC" ${it.alasan === 'Salah Kirim DC' ? 'selected' : ''}>Salah Kirim DC</option>
+        </select>
+      </td>
+      <td class="py-2 px-2 text-center">
+        <button type="button" onclick="updateItemRetur(${idx}, 'qty', 0)" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash-can"></i></button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function kirimReturKeDC() {
+  if (window.returCart.length === 0) return showToast('Daftar barang retur masih kosong!', 'error');
+  var unitAsal = document.getElementById('returUnitAsal').value;
+  var tanggal = document.getElementById('returTanggal').value;
+  var catatan = document.getElementById('returCatatan').value.trim();
+  var totalQty = window.returCart.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+  var noRetur = 'RTR-' + Date.now().toString().slice(-6);
+
+  if (!confirm(`Kirim Retur ${noRetur} (${totalQty} Pcs) dari ${unitAsal} ke Gudang Pusat?\nStok ${unitAsal} akan langsung dikurangi.`)) return;
+
+  showLoading('Memproses retur & memotong stok cabang...');
+  try {
+    for (var it of window.returCart) {
+      var stokBaru = Math.max(0, (Number(it.stok_asal) || 0) - Number(it.qty));
+      const { error: errUpd } = await supaClient.from('master_barang').update({ qty: stokBaru }).eq('id', it.id);
+      if (errUpd) throw errUpd;
+
+      if (typeof catatKartuStok === 'function') {
+        await catatKartuStok({
+          unit_toko: unitAsal,
+          barcode: it.barcode,
+          nama_barang: it.nama,
+          jenis_mutasi: 'RETUR KELUAR',
+          qty_perubahan: -Number(it.qty),
+          stok_akhir: stokBaru,
+          referensi: `${noRetur} → Gudang Pusat (${it.alasan})`
+        });
+      }
+    }
+
+    const { error: errIns } = await supaClient.from('retur_cabang_dc').insert([{
+      no_retur: noRetur,
+      tanggal: tanggal,
+      unit_asal: unitAsal,
+      unit_tujuan: 'Gudang Pusat',
+      status: 'Menunggu Verifikasi DC',
+      total_qty: totalQty,
+      items: window.returCart,
+      catatan: catatan,
+      petugas_retur: currentUser ? currentUser.nama : unitAsal
+    }]);
+    if (errIns) throw errIns;
+
+    hideLoading();
+    window.returCart = [];
+    document.getElementById('returCatatan').value = '';
+    window.isMasterLoaded = false;
+    renderCartRetur();
+    loadDaftarRetur();
+    showToast(`Retur ${noRetur} terkirim ke Gudang Pusat!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal mengirim retur: ' + err.message, 'error');
+  }
+}
+
+async function loadDaftarRetur() {
+  var tb = document.getElementById('returHistoryBody');
+  if (!tb) return;
+
+  tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Memuat riwayat retur...</td></tr>';
+  try {
+    const { data, error } = await supaClient
+      .from('retur_cabang_dc')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(40);
+    if (error) throw error;
+
+    window.cachedReturList = data || [];
+    if (window.cachedReturList.length === 0) {
+      tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Belum ada data retur cabang.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = window.cachedReturList.map(r => {
+      var isPending = r.status === 'Menunggu Verifikasi DC';
+      var rincian = (r.items || []).map(x => `${x.nama} (${x.qty} - ${x.alasan})`).join(', ');
+      var badge = isPending
+        ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">⏳ Menunggu DC</span>'
+        : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ ${r.status}</span>`;
+
+      var aksi = isPending
+        ? `<div class="flex items-center justify-center gap-1 flex-wrap">
+             <button type="button" onclick="verifikasiReturDC('${r.id}', true)" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black" title="Barang layak jual, masukkan kembali ke stok DC">Terima Layak (+Stok DC)</button>
+             <button type="button" onclick="verifikasiReturDC('${r.id}', false)" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-black" title="Barang rusak/expired, jangan masuk stok jual">Terima Afkir (Rusak)</button>
+           </div>`
+        : `<span class="text-[10px] text-slate-400 font-bold">${r.petugas_dc || '-'}</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-mono font-black text-rose-700">${r.no_retur}<div class="text-[10px] text-slate-400 font-sans">${r.tanggal}</div></td>
+          <td class="py-2.5 px-3 font-bold text-slate-800">${r.unit_asal}</td>
+          <td class="py-2.5 px-3 text-[11px] text-slate-600">${rincian}</td>
+          <td class="py-2.5 px-3 text-center">${badge}</td>
+          <td class="py-2.5 px-3 text-center">${aksi}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    tb.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-rose-500">Gagal: ${err.message}</td></tr>`;
+  }
+}
+
+async function verifikasiReturDC(returId, masukStokDC) {
+  var r = window.cachedReturList.find(x => x.id === returId);
+  if (!r) return;
+
+  var label = masukStokDC ? 'TERIMA LAYAK (Menambah Stok Gudang Pusat)' : 'TERIMA AFKIR / RUSAK (Tidak Masuk Stok Jual)';
+  if (!confirm(`Verifikasi Retur ${r.no_retur} dari ${r.unit_asal} sebagai:\n${label}?`)) return;
+
+  showLoading('Memverifikasi retur di Gudang Pusat...');
+  try {
+    if (masukStokDC) {
+      for (var it of (r.items || [])) {
+        let findQ = supaClient.from('master_barang').select('*').eq('im', 'Gudang Pusat');
+        if (it.barcode) findQ = findQ.eq('barcode', it.barcode);
+        else findQ = findQ.eq('nama', it.nama);
+
+        const { data: dcList } = await findQ.limit(1);
+        var stokAkhir = Number(it.qty) || 0;
+        if (dcList && dcList.length > 0) {
+          stokAkhir = (Number(dcList[0].qty) || 0) + Number(it.qty);
+          await supaClient.from('master_barang').update({ qty: stokAkhir }).eq('id', dcList[0].id);
+        } else {
+          await supaClient.from('master_barang').insert([{
+            barcode: it.barcode || '',
+            nama: it.nama,
+            kategori: it.kategori || 'Lainnya',
+            im: 'Gudang Pusat',
+            qty: stokAkhir,
+            harga_beli: Number(it.harga_beli) || 0,
+            harga_jual: Number(it.harga_jual) || 0
+          }]);
+        }
+
+        if (typeof catatKartuStok === 'function') {
+          await catatKartuStok({
+            unit_toko: 'Gudang Pusat',
+            barcode: it.barcode,
+            nama_barang: it.nama,
+            jenis_mutasi: 'RETUR MASUK',
+            qty_perubahan: Number(it.qty),
+            stok_akhir: stokAkhir,
+            referensi: `${r.no_retur} ← ${r.unit_asal}`
+          });
+        }
+      }
+    }
+
+    const { error } = await supaClient.from('retur_cabang_dc').update({
+      status: masukStokDC ? 'Diterima DC (Layak)' : 'Diterima DC (Afkir/Rusak)',
+      petugas_dc: currentUser ? currentUser.nama : 'Admin DC'
+    }).eq('id', r.id);
+    if (error) throw error;
+
+    hideLoading();
+    window.isMasterLoaded = false;
+    loadDaftarRetur();
+    showToast('Retur berhasil diverifikasi!', 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal verifikasi retur: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// 4. MODUL PURCHASE ORDER (PO) SUPPLIER + TARIK PO 1-KLIK DI PEMBELIAN
+// =========================================================================
+function initTabOrderPO() {
+  var tgl = document.getElementById('poTanggal');
+  if (tgl && !tgl.value) tgl.value = new Date().toISOString().split('T')[0];
+  renderCartPO();
+  loadDaftarPO();
+}
+
+async function tarikStokMenipisKePO() {
+  var unit = document.getElementById('poUnitToko')?.value || 'Gudang Pusat';
+  showLoading('Mengambil daftar stok menipis di ' + unit + '...');
+  try {
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', unit)
+      .lte('qty', 10)
+      .order('qty', { ascending: true })
+      .limit(40);
+
+    hideLoading();
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      return showToast(`Tidak ada barang dengan stok ≤ 10 Pcs di ${unit}.`, 'info');
+    }
+
+    var tambahan = 0;
+    data.forEach(b => {
+      var bc = String(b.barcode || b.nama);
+      if (!window.poCart.some(x => x.barcode === bc)) {
+        var isiDus = Math.max(1, Number(b.isi_per_dus) || 1);
+        var qtySaran = isiDus > 1 ? isiDus : 20;
+        window.poCart.push({
+          barcode: bc,
+          nama: b.nama,
+          qty: qtySaran,
+          harga_beli: Number(b.harga_beli) || 0,
+          isi_per_dus: isiDus,
+          stok_saat_ini: Number(b.qty) || 0
+        });
+        tambahan++;
+      }
+    });
+
+    renderCartPO();
+    showToast(`${tambahan} barang stok menipis ditambahkan ke keranjang PO!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menarik stok menipis: ' + err.message, 'error');
+  }
+}
+
+async function cariBarangPO(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  var inp = document.getElementById('poScanInput');
+  var q = inp.value.trim();
+  if (!q) return;
+
+  var unit = document.getElementById('poUnitToko')?.value || 'Gudang Pusat';
+  var cleanQ = q.replace(/,/g, ' ');
+
+  showLoading('Mencari barang...');
+  try {
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', unit)
+      .or(`barcode.eq.${cleanQ},nama.ilike.%${cleanQ}%`)
+      .limit(15);
+
+    hideLoading();
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      return showToast('Barang tidak ditemukan di ' + unit + '!', 'error');
+    }
+
+    var b = data.find(x => String(x.barcode) === q) || data[0];
+    var bc = String(b.barcode || b.nama);
+    var existing = window.poCart.find(x => x.barcode === bc);
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      window.poCart.push({
+        barcode: bc,
+        nama: b.nama,
+        qty: 1,
+        harga_beli: Number(b.harga_beli) || 0,
+        isi_per_dus: Math.max(1, Number(b.isi_per_dus) || 1),
+        stok_saat_ini: Number(b.qty) || 0
+      });
+    }
+    inp.value = '';
+    renderCartPO();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal mencari barang: ' + err.message, 'error');
+  }
+}
+
+function updateItemPO(idx, field, val) {
+  var it = window.poCart[idx];
+  if (!it) return;
+  if (field === 'qty') {
+    var n = parseInt(val, 10) || 0;
+    if (n <= 0) window.poCart.splice(idx, 1);
+    else it.qty = n;
+  } else if (field === 'harga_beli') {
+    it.harga_beli = Math.max(0, Number(val) || 0);
+  }
+  renderCartPO();
+}
+
+function inputDusPO(idx) {
+  var it = window.poCart[idx];
+  if (!it) return;
+  var jmlDus = prompt(`Order "${it.nama}" berapa Dus/Karton?`, '1');
+  if (!jmlDus) return;
+  var isiDus = prompt(`1 Dus isi berapa Pcs?`, String(it.isi_per_dus || 24));
+  if (!isiDus) return;
+  var total = (parseInt(jmlDus, 10) || 0) * (parseInt(isiDus, 10) || 1);
+  if (total > 0) updateItemPO(idx, 'qty', total);
+}
+
+function renderCartPO() {
+  var tb = document.getElementById('poCartBody');
+  var elTotal = document.getElementById('poTotalEstimasiDisplay');
+  if (!tb) return;
+
+  var total = window.poCart.reduce((s, x) => s + ((Number(x.qty) || 0) * (Number(x.harga_beli) || 0)), 0);
+  if (elTotal) elTotal.innerText = 'Rp ' + total.toLocaleString('id-ID');
+
+  if (window.poCart.length === 0) {
+    tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Keranjang PO kosong. Scan barang atau klik "Tarik Stok Menipis".</td></tr>';
+    return;
+  }
+
+  tb.innerHTML = window.poCart.map((it, idx) => {
+    var sub = (Number(it.qty) || 0) * (Number(it.harga_beli) || 0);
+    return `
+      <tr>
+        <td class="py-2 px-3">
+          <div class="font-black text-slate-800">${it.nama}</div>
+          <div class="text-[10px] font-mono text-slate-400">${it.barcode} • Sisa Stok: ${it.stok_saat_ini ?? '-'}</div>
+        </td>
+        <td class="py-2 px-2 text-center">
+          <div class="flex items-center justify-center gap-1">
+            <input type="number" min="1" value="${it.qty}" onchange="updateItemPO(${idx}, 'qty', this.value)"
+              class="w-16 p-1.5 bg-blue-50 border border-blue-200 rounded-lg text-center font-black">
+            <button type="button" onclick="inputDusPO(${idx})" class="px-1.5 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-[10px] font-black">Dus</button>
+          </div>
+        </td>
+        <td class="py-2 px-2 text-right">
+          <input type="number" min="0" value="${it.harga_beli}" onchange="updateItemPO(${idx}, 'harga_beli', this.value)"
+            class="w-24 p-1.5 bg-slate-50 border rounded-lg text-right font-mono font-bold">
+        </td>
+        <td class="py-2 px-3 text-right font-mono font-black text-blue-700">Rp ${sub.toLocaleString('id-ID')}</td>
+        <td class="py-2 px-2 text-center">
+          <button type="button" onclick="updateItemPO(${idx}, 'qty', 0)" class="text-rose-500"><i class="fa-solid fa-trash-can"></i></button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function simpanOrderPO() {
+  if (window.poCart.length === 0) return showToast('Daftar barang PO masih kosong!', 'error');
+  var unitToko = document.getElementById('poUnitToko').value;
+  var supplier = document.getElementById('poSupplier').value.trim();
+  var tanggal = document.getElementById('poTanggal').value;
+  var catatan = document.getElementById('poCatatan').value.trim();
+
+  if (!supplier) return showToast('Nama Supplier wajib diisi!', 'error');
+
+  var totalEstimasi = window.poCart.reduce((s, x) => s + ((Number(x.qty) || 0) * (Number(x.harga_beli) || 0)), 0);
+  var noPO = 'PO-' + Date.now().toString().slice(-6);
+
+  if (!confirm(`Simpan Purchase Order ${noPO} ke ${supplier} senilai estimasi Rp ${totalEstimasi.toLocaleString('id-ID')}?`)) return;
+
+  showLoading('Menyimpan dokumen PO...');
+  try {
+    const { error } = await supaClient.from('purchase_order_dc').insert([{
+      no_po: noPO,
+      tanggal: tanggal,
+      unit_toko: unitToko,
+      supplier: supplier,
+      status: 'Menunggu Barang',
+      total_estimasi: totalEstimasi,
+      items: window.poCart,
+      catatan: catatan,
+      petugas: currentUser ? currentUser.nama : 'Purchasing'
+    }]);
+    hideLoading();
+    if (error) throw error;
+
+    window.poCart = [];
+    document.getElementById('poSupplier').value = '';
+    document.getElementById('poCatatan').value = '';
+    renderCartPO();
+    loadDaftarPO();
+    showToast(`Purchase Order ${noPO} berhasil disimpan!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menyimpan PO: ' + err.message, 'error');
+  }
+}
+
+async function loadDaftarPO() {
+  var tb = document.getElementById('poHistoryBody');
+  if (!tb) return;
+
+  tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Memuat daftar PO...</td></tr>';
+  try {
+    const { data, error } = await supaClient
+      .from('purchase_order_dc')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) throw error;
+
+    window.cachedPOList = data || [];
+    if (window.cachedPOList.length === 0) {
+      tb.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400">Belum ada Purchase Order.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = window.cachedPOList.map(po => {
+      var isPending = po.status === 'Menunggu Barang';
+      var badge = isPending
+        ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">⏳ Menunggu Barang</span>'
+        : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✔ Selesai (${po.no_faktur_ref || '-'})</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-mono font-black text-blue-700">${po.no_po}<div class="text-[10px] text-slate-400 font-sans">${po.tanggal} • ${po.unit_toko}</div></td>
+          <td class="py-2.5 px-3 font-bold text-slate-800">${po.supplier}<div class="text-[10px] text-slate-500">${(po.items || []).length} item</div></td>
+          <td class="py-2.5 px-3 text-right font-mono font-bold">Rp ${Number(po.total_estimasi).toLocaleString('id-ID')}</td>
+          <td class="py-2.5 px-3 text-center">${badge}</td>
+          <td class="py-2.5 px-3 text-center">
+            <div class="flex items-center justify-center gap-1">
+              <button type="button" onclick="cetakDokumenPO('${po.id}')" class="px-2 py-1 bg-slate-800 text-white rounded-lg text-[10px] font-bold"><i class="fa-solid fa-print"></i> PO</button>
+              ${isPending ? `<button type="button" onclick="tarikPOKePembelian('${po.id}')" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black">Terima Barang</button>` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    tb.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-rose-500">Gagal: ${err.message}</td></tr>`;
+  }
+}
+
+function cetakDokumenPO(poId) {
+  var po = window.cachedPOList.find(x => x.id === poId);
+  if (!po) return;
+  var rows = (po.items || []).map((it, i) => {
+    var sub = (Number(it.qty) || 0) * (Number(it.harga_beli) || 0);
+    return `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td style="font-family:monospace;">${it.barcode || '-'}</td>
+        <td><b>${it.nama}</b></td>
+        <td style="text-align:center;font-weight:900;">${it.qty} Pcs</td>
+        <td style="text-align:right;font-family:monospace;">Rp ${Number(it.harga_beli).toLocaleString('id-ID')}</td>
+        <td style="text-align:right;font-family:monospace;font-weight:700;">Rp ${sub.toLocaleString('id-ID')}</td>
+      </tr>
+    `;
+  }).join('');
+
+  var win = window.open('', '_blank', 'width=900,height=700');
+  win.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Purchase Order - ${po.no_po}</title>
+      <style>
+        @page { size: A4 portrait; margin: 14mm; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; color: #0f172a; }
+        .head { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        th, td { border: 1px solid #334155; padding: 6px 8px; }
+        th { background: #e2e8f0; text-transform: uppercase; font-size: 10px; }
+      </style>
+    </head>
+    <body>
+      <div class="head">
+        <div>
+          <div style="font-size:18px;font-weight:900;">PURCHASE ORDER (PO)</div>
+          <div>ISLAM MART • Bagian Purchasing & Gudang Pusat (DC)</div>
+        </div>
+        <div style="text-align:right;font-family:monospace;">
+          <b>No. PO: ${po.no_po}</b><br>Tanggal: ${po.tanggal}
+        </div>
+      </div>
+      <div>
+        <b>Kepada Yth. Supplier:</b> ${po.supplier}<br>
+        <b>Alamat Pengiriman:</b> ${po.unit_toko} Islam Mart<br>
+        <b>Catatan:</b> ${po.catatan || '-'}
+      </div>
+      <table>
+        <thead>
+          <tr><th>No</th><th>Barcode</th><th>Nama Barang</th><th>Qty Order</th><th>Est. Harga</th><th>Est. Subtotal</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+        <tfoot>
+          <tr style="background:#f1f5f9;font-weight:900;">
+            <td colspan="5" style="text-align:right;">TOTAL ESTIMASI ORDER:</td>
+            <td style="text-align:right;font-family:monospace;">Rp ${Number(po.total_estimasi).toLocaleString('id-ID')}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div style="display:grid;grid-template-columns:1fr 1fr;text-align:center;margin-top:36px;">
+        <div>Hormat Kami (Purchasing),<div style="height:55px;"></div><b>${po.petugas || '( ....................... )'}</b></div>
+        <div>Disetujui Oleh (Manajemen),<div style="height:55px;"></div><b>( ....................... )</b></div>
+      </div>
+      <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 300); };<\/script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+// =========================================================================
+// 5. TARIK PO 1-KLIK LANGSUNG KE HALAMAN PEMBELIAN
+// =========================================================================
+async function bukaModalTarikPOBeli() {
+  showLoading('Memuat daftar PO aktif...');
+  try {
+    const { data, error } = await supaClient
+      .from('purchase_order_dc')
+      .select('*')
+      .eq('status', 'Menunggu Barang')
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    hideLoading();
+    if (error) throw error;
+    window.cachedPOList = data || [];
+
+    if (window.cachedPOList.length === 0) {
+      return showToast('Tidak ada Purchase Order (PO) yang menunggu pengiriman.', 'info');
+    }
+
+    var wrap = document.getElementById('beliTarikPOList');
+    wrap.innerHTML = window.cachedPOList.map(po => `
+      <div onclick="tarikPOKePembelian('${po.id}')" class="p-3 bg-slate-50 hover:bg-blue-50 border border-slate-200 rounded-xl cursor-pointer flex items-center justify-between gap-2 transition">
+        <div>
+          <div class="font-mono font-black text-xs text-blue-700">${po.no_po} • ${po.supplier}</div>
+          <div class="text-[10px] text-slate-500">${po.tanggal} • ${(po.items || []).length} item • Unit: ${po.unit_toko}</div>
+        </div>
+        <span class="px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-black shrink-0">Tarik PO</span>
+      </div>
+    `).join('');
+
+    document.getElementById('beliTarikPOModal').style.display = 'flex';
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal memuat PO: ' + err.message, 'error');
+  }
+}
+
+function tarikPOKePembelian(poId) {
+  var po = window.cachedPOList.find(x => x.id === poId);
+  if (!po) return;
+
+  tutupPusatKontrolDC();
+  if (document.getElementById('beliTarikPOModal')) {
+    document.getElementById('beliTarikPOModal').style.display = 'none';
+  }
+
+  // Pindah ke halaman Pembelian jika fungsi navigasi tersedia
+  if (typeof switchBeliSubTab === 'function') switchBeliSubTab('input');
+
+  window.activePOBeingProcessed = po;
+  if (document.getElementById('beliUnitToko')) document.getElementById('beliUnitToko').value = po.unit_toko || 'Gudang Pusat';
+  if (document.getElementById('beliSupplier')) document.getElementById('beliSupplier').value = po.supplier || '';
+  if (document.getElementById('beliCatatan')) document.getElementById('beliCatatan').value = `Ref ${po.no_po}${po.catatan ? ' - ' + po.catatan : ''}`;
+
+  window.beliCart = (po.items || []).map(it => {
+    var q = Math.max(1, Number(it.qty) || 1);
+    var hb = Math.max(0, Number(it.harga_beli) || 0);
+    return {
+      barcode: it.barcode || '',
+      nama: it.nama || '',
+      qty_bayar: q,
+      qty_bonus: 0,
+      qty: q,
+      harga_beli_satuan: hb,
+      harga_beli: hb,
+      expired_date: '',
+      subtotal: q * hb,
+      harga_beli_lama: hb,
+      harga_jual: 0,
+      isi_per_dus: Number(it.isi_per_dus) || 1
+    };
+  });
+
+  if (typeof renderDaftarBeli === 'function') renderDaftarBeli();
+  showToast(`PO ${po.no_po} (${po.supplier}) ditarik ke Pembelian! Silakan cek fisik, isi No. Faktur & Expired Date.`, 'success');
+}
