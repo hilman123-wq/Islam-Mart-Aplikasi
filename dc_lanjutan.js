@@ -200,10 +200,8 @@ async function loadRadarExpiredDC() {
       .from('pembelian_items')
       .select('*, pembelian_faktur(no_faktur, unit_toko, supplier, tanggal)')
       .not('expired_date', 'is', null)
-      .neq('expired_date', '')
       .order('expired_date', { ascending: true })
       .limit(150);
-
     if (error) throw error;
 
     var now = new Date();
