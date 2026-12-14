@@ -103,6 +103,9 @@ function terapkanHakAksesRole() {
 
   var btnMenuDC = document.getElementById('btnMenuPusatKontrolDC');
   if (btnMenuDC && !aksesDC) btnMenuDC.remove();
+  if (typeof syncVisibilitasSubTabMutasi === 'function') {
+    syncVisibilitasSubTabMutasi();
+  }
 
   // F. Pembatasan Tab di dalam Pusat Kontrol DC
   var bolehKeuanganAudit = p.isSuperAdmin || p.isGudangDC || p.isKeuangan;

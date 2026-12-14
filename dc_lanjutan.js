@@ -1098,19 +1098,59 @@ function getCabangUserContext() {
   return { user: u, isAdminOrDC, branchUnit };
 }
 
+function syncVisibilitasSubTabMutasi() {
+  var ctx = getCabangUserContext();
+  var isDCOrAdmin = ctx.isAdminOrDC;
+
+  var btnRetur = document.getElementById('btnMutasiSubRetur');
+  var btnExp = document.getElementById('btnMutasiSubExpired');
+  var navBar = document.getElementById('btnMutasiSubRO')?.parentElement;
+
+  // Bersihkan tombol duplikat "Pusat Kontrol DC & PO" di sisi kiri atas jika ada
+  document.querySelectorAll('#mutasiSubTabKirim button').forEach(b => {
+    if (b.id !== 'btnMutasiPusatKontrolDC' && b.textContent.includes('Pusat Kontrol DC')) {
+      b.remove();
+    }
+  });
+
+  if (isDCOrAdmin) {
+    // Sembunyikan sub-tab 4 & 5 untuk Admin dan Gudang Pusat (DC)
+    if (btnRetur) btnRetur.style.display = 'none';
+    if (btnExp) btnExp.style.display = 'none';
+    var pRetur = document.getElementById('mutasiSubTabRetur');
+    var pExp = document.getElementById('mutasiSubTabExpired');
+    if (pRetur) pRetur.style.display = 'none';
+    if (pExp) pExp.style.display = 'none';
+    if (navBar) {
+      navBar.className = 'max-w-2xl mx-auto grid grid-cols-3 gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm';
+    }
+  } else {
+    // Tampilkan sub-tab 4 & 5 khusus untuk staf cabang
+    if (btnRetur) btnRetur.style.display = 'flex';
+    if (btnExp) btnExp.style.display = 'flex';
+    if (navBar) {
+      navBar.className = 'max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm';
+    }
+  }
+}
+
 function initMutasiCabangExtensions() {
   var section = document.getElementById('tab-mutasi-stok');
-  if (!section || document.getElementById('btnMutasiSubRetur')) return;
+  if (!section) return;
+  if (document.getElementById('btnMutasiSubRetur')) {
+    syncVisibilitasSubTabMutasi();
+    return;
+  }
 
-  // 1. Perluas bar navigasi sub-tab Mutasi DC menjadi 5 tab
+  // 1. Tambahkan tombol sub-tab 4 & 5 ke bar navigasi Mutasi DC
   var btnRO = document.getElementById('btnMutasiSubRO');
   if (btnRO && btnRO.parentElement) {
     var navBar = btnRO.parentElement;
-    navBar.className = 'max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm';
 
     var btnRetur = document.createElement('button');
     btnRetur.type = 'button';
     btnRetur.id = 'btnMutasiSubRetur';
+    btnRetur.style.display = 'none';
     btnRetur.className = 'py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50';
     btnRetur.innerHTML = '<i class="fa-solid fa-rotate-left text-rose-500"></i> <span>4. Retur ke DC</span>';
     btnRetur.onclick = function () { switchMutasiSubTab('retur'); };
@@ -1119,6 +1159,7 @@ function initMutasiCabangExtensions() {
     var btnExp = document.createElement('button');
     btnExp.type = 'button';
     btnExp.id = 'btnMutasiSubExpired';
+    btnExp.style.display = 'none';
     btnExp.className = 'py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50';
     btnExp.innerHTML = '<i class="fa-solid fa-hourglass-half text-amber-500"></i> <span>5. Radar Expired</span>';
     btnExp.onclick = function () { switchMutasiSubTab('expired'); };
@@ -1279,7 +1320,11 @@ function initMutasiCabangExtensions() {
   // Sambungkan switchMutasiSubTab agar mengenali tab 'retur' dan 'expired'
   var origSwitchMutasi = window.switchMutasiSubTab;
   if (typeof origSwitchMutasi === 'function' && !origSwitchMutasi._cabangExtended) {
-    window.switchMutasiSubTab = function (sub) {
+   window.switchMutasiSubTab = function (sub) {
+      syncVisibilitasSubTabMutasi();
+      if (getCabangUserContext().isAdminOrDC && (sub === 'retur' || sub === 'expired')) {
+        sub = 'kirim';
+      }
       var pRetur = document.getElementById('mutasiSubTabRetur');
       var pExp = document.getElementById('mutasiSubTabExpired');
       var bRetur = document.getElementById('btnMutasiSubRetur');
@@ -1775,5 +1820,11 @@ function ajukanReturDariExpired(idx) {
   showToast(`"${item.nama_barang}" ditambahkan ke daftar Retur ke DC!`, 'info');
 }
 
-window.addEventListener('DOMContentLoaded', initMutasiCabangExtensions);
-window.addEventListener('load', initMutasiCabangExtensions);
+window.addEventListener('DOMContentLoaded', () => {
+  initMutasiCabangExtensions();
+  syncVisibilitasSubTabMutasi();
+});
+window.addEventListener('load', () => {
+  initMutasiCabangExtensions();
+  syncVisibilitasSubTabMutasi();
+});
