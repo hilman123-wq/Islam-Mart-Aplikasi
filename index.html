@@ -3704,7 +3704,10 @@
                     <input type="text" id="beliScanInput" onkeypress="cariBarangBeli(event)"
                       placeholder="Scan barcode atau ketik nama barang lalu Enter..."
                       class="w-full pl-10 pr-4 py-3 bg-blue-50/50 border-2 border-blue-200 rounded-2xl text-xs sm:text-sm font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-500 transition">
-                  </div>
+                      <button type="button" onclick="bukaModalQuickAddBeli()" class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 shadow-sm active:scale-95 transition">
+                      <i class="fa-solid fa-plus"></i> Barang Baru
+                    </button>
+                    </div>
                 </div>
               </div>
 
@@ -5976,6 +5979,80 @@
         });
       }
     </script>
+
+    <!-- MODAL QUICK ADD BARANG BARU DARI PEMBELIAN -->
+<div id="beliQuickAddModal" style="display:none;" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+    <div class="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
+      <div>
+        <h3 class="font-black text-sm">Tambah Barang Baru ke Master</h3>
+        <p class="text-[11px] text-emerald-100">Unit: <b id="qaBeliUnitLabel">Gudang Pusat</b> (Langsung masuk keranjang faktur)</p>
+      </div>
+      <button type="button" onclick="tutupModalQuickAddBeli()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-black">✕</button>
+    </div>
+
+    <form onsubmit="simpanQuickAddBeli(event)" class="p-5 space-y-3 text-xs">
+      <div>
+        <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Barcode / Kode Barang</label>
+        <div class="flex gap-1.5">
+          <input type="text" id="qaBeliBarcode" placeholder="Scan atau ketik barcode..."
+            class="flex-1 p-2.5 bg-slate-50 border rounded-xl font-mono font-bold outline-none focus:border-emerald-500">
+          <button type="button" onclick="generateBarcodeQuickAdd()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-[10px] font-black">Auto</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Nama Barang *</label>
+        <input type="text" id="qaBeliNama" required placeholder="Contoh: INDOMIE GORENG SPECIAL 85GR"
+          class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold uppercase outline-none focus:border-emerald-500">
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Kategori</label>
+          <select id="qaBeliKategori" class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold outline-none focus:border-emerald-500">
+            <option value="Makanan">Makanan</option>
+            <option value="Minuman">Minuman</option>
+            <option value="Sembako">Sembako</option>
+            <option value="ATK">ATK</option>
+            <option value="Perlengkapan">Perlengkapan</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Isi per Dus (Pcs)</label>
+          <input type="number" id="qaBeliIsiDus" min="1" value="1"
+            class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold text-center outline-none focus:border-emerald-500">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Harga Beli Satuan (Rp) *</label>
+          <input type="number" id="qaBeliHargaBeli" min="0" required placeholder="0"
+            class="w-full p-2.5 bg-slate-50 border rounded-xl font-mono font-bold text-right outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Harga Jual Satuan (Rp) *</label>
+          <input type="number" id="qaBeliHargaJual" min="0" required placeholder="0"
+            class="w-full p-2.5 bg-slate-50 border rounded-xl font-mono font-bold text-right outline-none focus:border-emerald-500">
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Lokasi Rak Gudang (Opsional)</label>
+        <input type="text" id="qaBeliLokasiRak" placeholder="Contoh: RAK-B2"
+          class="w-full p-2.5 bg-slate-50 border rounded-xl font-mono font-bold uppercase outline-none focus:border-emerald-500">
+      </div>
+
+      <div class="pt-2 flex justify-end gap-2">
+        <button type="button" onclick="tutupModalQuickAddBeli()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold">Batal</button>
+        <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black shadow-sm">Simpan & Masuk Faktur</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 </body>
 
 </html>

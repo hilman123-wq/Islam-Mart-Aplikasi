@@ -115,63 +115,67 @@ function tampilkanModalPilihBeli(list) {
   document.getElementById('beliPilihBarangModal').style.display = 'flex';
 }
 
+function recalcItemBeli(it) {
+  var qBayar = Math.max(0, parseInt(it.qty_bayar, 10) || 0);
+  var qBonus = Math.max(0, parseInt(it.qty_bonus, 10) || 0);
+  if (qBayar === 0 && qBonus === 0) qBayar = 1;
+
+  var hSatuan = Math.max(0, Number(it.harga_beli_satuan) || 0);
+  var totalQty = qBayar + qBonus;
+  var subtotal = qBayar * hSatuan;
+
+  it.qty_bayar = qBayar;
+  it.qty_bonus = qBonus;
+  it.qty = totalQty;
+  it.harga_beli_satuan = hSatuan;
+  it.subtotal = subtotal;
+  // Jika ada bonus, HPP per pcs otomatis dirata-rata agar nilai modal akurat & tidak Rp 0
+  it.harga_beli = (qBayar > 0 && totalQty > 0)
+    ? Math.round(subtotal / totalQty)
+    : (Number(it.harga_beli_lama) || hSatuan);
+}
+
 function tambahKeDaftarBeli(barang) {
   var bc = String(barang.barcode || barang.nama);
   var hBeli = Number(barang.harga_beli || barang.hargaBeli || 0);
 
   var idx = window.beliCart.findIndex(x => x.barcode === bc);
   if (idx >= 0) {
-    window.beliCart[idx].qty += 1;
-    window.beliCart[idx].subtotal = window.beliCart[idx].qty * window.beliCart[idx].harga_beli;
+    window.beliCart[idx].qty_bayar = (Number(window.beliCart[idx].qty_bayar) || 0) + 1;
+    recalcItemBeli(window.beliCart[idx]);
   } else {
-    window.beliCart.unshift({
+    var itemBaru = {
       barcode: bc,
       nama: barang.nama,
+      qty_bayar: 1,
+      qty_bonus: 0,
       qty: 1,
+      harga_beli_satuan: hBeli,
       harga_beli: hBeli,
       expired_date: '',
       subtotal: hBeli,
       harga_beli_lama: hBeli,
       harga_jual: Number(barang.harga_jual) || 0,
       isi_per_dus: Number(barang.isi_per_dus) || 1
-    });
+    };
+    recalcItemBeli(itemBaru);
+    window.beliCart.unshift(itemBaru);
   }
   renderDaftarBeli();
 }
 
 function updateItemBeli(idx, field, val) {
-  if (!window.beliCart[idx]) return;
+  var it = window.beliCart[idx];
+  if (!it) return;
   if (field === 'qty') {
-    window.beliCart[idx].qty = Math.max(1, parseInt(val, 10) || 1);
+    it.qty_bayar = Math.max(0, parseInt(val, 10) || 0);
   } else if (field === 'harga_beli') {
-    window.beliCart[idx].harga_beli = Math.max(0, Number(val) || 0);
+    it.harga_beli_satuan = Math.max(0, Number(val) || 0);
   } else if (field === 'expired_date') {
-    window.beliCart[idx].expired_date = val;
+    it.expired_date = val;
   }
-  window.beliCart[idx].subtotal = window.beliCart[idx].qty * window.beliCart[idx].harga_beli;
+  recalcItemBeli(it);
   renderDaftarBeli();
-}
-
-function hapusItemBeli(idx) {
-  window.beliCart.splice(idx, 1);
-  renderDaftarBeli();
-}
-
-function kosongkanDaftarBeli(silent) {
-  if (!silent && window.beliCart.length > 0 && !confirm('Kosongkan daftar barang masuk?')) return;
-  window.beliCart = [];
-  renderDaftarBeli();
-}
-
-function hitungRingkasanFakturBeli() {
-  var bruto = window.beliCart.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
-  var diskon = Number(document.getElementById('beliDiskonRp')?.value) || 0;
-  var ppnPersen = Number(document.getElementById('beliPpnPersen')?.value) || 0;
-  var ongkir = Number(document.getElementById('beliOngkirRp')?.value) || 0;
-  var setelahDiskon = Math.max(0, bruto - diskon);
-  var ppnRp = Math.round(setelahDiskon * (ppnPersen / 100));
-  var grandTotal = setelahDiskon + ppnRp + ongkir;
-  return { bruto, diskon, ppnPersen, ppnRp, ongkir, grandTotal };
 }
 
 function renderDaftarBeli() {
@@ -195,23 +199,36 @@ function renderDaftarBeli() {
 
   var html = '';
   window.beliCart.forEach((it, idx) => {
-    var hb = Number(it.harga_beli) || 0;
+    var qBayar = Number(it.qty_bayar ?? it.qty) || 0;
+    var qBonus = Number(it.qty_bonus) || 0;
+    var hSatuan = Number(it.harga_beli_satuan ?? it.harga_beli) || 0;
+    var hbEfektif = Number(it.harga_beli) || 0;
     var hbLama = Number(it.harga_beli_lama) || 0;
     var hj = Number(it.harga_jual) || 0;
 
+    var infoBonus = qBonus > 0
+      ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+           🎁 +${qBonus} Bonus (Total: ${it.qty} Pcs)
+           <button type="button" onclick="hapusBonusPembelian(${idx})" class="text-rose-600 ml-1" title="Hapus Bonus">✕</button>
+         </div>`
+      : '';
+
     var infoHarga = '';
-    if (hj > 0 && hb >= hj) {
-      infoHarga = `<div class="mt-1 flex items-center justify-end gap-1 text-[10px] font-black text-rose-600 animate-pulse">
+    if (qBonus > 0 && qBayar > 0) {
+      infoHarga += `<div class="mt-0.5 text-right text-[10px] font-bold text-emerald-700">HPP Efektif: Rp ${hbEfektif.toLocaleString('id-ID')}/pcs</div>`;
+    }
+    if (hj > 0 && hbEfektif >= hj) {
+      infoHarga += `<div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] font-black text-rose-600 animate-pulse">
         <span>⚠ RUGI! Jual Rp ${hj.toLocaleString('id-ID')}</span>
         <button type="button" onclick="ubahHargaJualCepat(${idx})" class="px-1.5 py-0.5 bg-rose-600 text-white rounded text-[9px] hover:bg-rose-700">Ubah</button>
       </div>`;
-    } else if (hbLama > 0 && hb > hbLama) {
-      infoHarga = `<div class="mt-1 flex items-center justify-end gap-1 text-[10px] font-bold text-amber-700">
+    } else if (hbLama > 0 && hbEfektif > hbLama) {
+      infoHarga += `<div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] font-bold text-amber-700">
         <span>▲ Naik (Lama: ${hbLama.toLocaleString('id-ID')})</span>
         ${hj > 0 ? `<button type="button" onclick="ubahHargaJualCepat(${idx})" class="px-1.5 py-0.5 bg-amber-100 border border-amber-300 text-amber-800 rounded text-[9px] font-black">Jual: ${hj.toLocaleString('id-ID')}</button>` : ''}
       </div>`;
     } else if (hj > 0) {
-      infoHarga = `<div class="mt-0.5 text-right text-[9px] text-slate-400">
+      infoHarga += `<div class="mt-0.5 text-right text-[9px] text-slate-400">
         Jual: Rp ${hj.toLocaleString('id-ID')} <button type="button" onclick="ubahHargaJualCepat(${idx})" class="text-blue-500 underline ml-1">Edit</button>
       </div>`;
     }
@@ -221,17 +238,20 @@ function renderDaftarBeli() {
         <td class="py-2.5 px-3">
           <div class="font-black text-slate-800">${it.nama}</div>
           <div class="text-[10px] font-mono text-slate-400">${it.barcode}</div>
+          ${infoBonus}
         </td>
         <td class="py-2.5 px-2 text-center">
           <div class="flex items-center justify-center gap-1">
-            <input type="number" min="1" value="${it.qty}" onchange="updateItemBeli(${idx}, 'qty', this.value)"
-              class="w-16 p-1.5 bg-slate-50 border rounded-lg text-center font-black text-slate-800">
+            <input type="number" min="0" value="${qBayar}" onchange="updateItemBeli(${idx}, 'qty', this.value)"
+              class="w-16 p-1.5 bg-slate-50 border rounded-lg text-center font-black text-slate-800" title="Qty Beli Berbayar">
             <button type="button" onclick="hitungDusPembelian(${idx})" title="Input pakai Dus/Karton"
               class="px-1.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[10px] font-black">Dus</button>
+            <button type="button" onclick="inputBonusPembelian(${idx})" title="Tambah Bonus Barang Gratis"
+              class="px-1.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-lg text-[10px] font-black">+Bonus</button>
           </div>
         </td>
         <td class="py-2.5 px-2 text-right">
-          <input type="number" min="0" value="${it.harga_beli}" onchange="updateItemBeli(${idx}, 'harga_beli', this.value)"
+          <input type="number" min="0" value="${hSatuan}" onchange="updateItemBeli(${idx}, 'harga_beli', this.value)"
             class="w-28 p-1.5 bg-slate-50 border rounded-lg text-right font-mono font-bold text-slate-800">
           ${infoHarga}
         </td>
@@ -247,6 +267,28 @@ function renderDaftarBeli() {
     `;
   });
   tb.innerHTML = html;
+}
+
+function hapusItemBeli(idx) {
+  window.beliCart.splice(idx, 1);
+  renderDaftarBeli();
+}
+
+function kosongkanDaftarBeli(silent) {
+  if (!silent && window.beliCart.length > 0 && !confirm('Kosongkan daftar barang masuk?')) return;
+  window.beliCart = [];
+  renderDaftarBeli();
+}
+
+function hitungRingkasanFakturBeli() {
+  var bruto = window.beliCart.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+  var diskon = Number(document.getElementById('beliDiskonRp')?.value) || 0;
+  var ppnPersen = Number(document.getElementById('beliPpnPersen')?.value) || 0;
+  var ongkir = Number(document.getElementById('beliOngkirRp')?.value) || 0;
+  var setelahDiskon = Math.max(0, bruto - diskon);
+  var ppnRp = Math.round(setelahDiskon * (ppnPersen / 100));
+  var grandTotal = setelahDiskon + ppnRp + ongkir;
+  return { bruto, diskon, ppnPersen, ppnRp, ongkir, grandTotal };
 }
 
 async function simpanFakturPembelian() {
@@ -272,6 +314,8 @@ async function simpanFakturPembelian() {
   if (ringkasan.ongkir > 0) infoTambahan.push(`Ongkir: +Rp ${ringkasan.ongkir.toLocaleString('id-ID')}`);
   if (infoTambahan.length > 0) catatan = (catatan ? catatan + ' | ' : '') + '[' + infoTambahan.join(', ') + ']';
 
+  var listBonus = window.beliCart.filter(x => Number(x.qty_bonus) > 0).map(x => `${x.nama} +${x.qty_bonus} Pcs`);
+  if (listBonus.length > 0) infoTambahan.push(`Bonus Gratis: ${listBonus.join(', ')}`);
   if (!confirm(`Simpan Faktur ${noFaktur} (${window.beliCart.length} barang) senilai Rp ${totalNominal.toLocaleString('id-ID')}?\nStok di Master Barang ${unitToko} akan langsung bertambah.`)) return;
 
   showLoading('Menyimpan faktur & menambah stok...');
@@ -435,12 +479,12 @@ function hitungDusPembelian(idx) {
   var totalPcs = (parseInt(jmlDus, 10) || 0) * (parseInt(isiDus, 10) || 1);
   if (totalPcs <= 0) return;
 
-  it.qty = totalPcs;
+  it.qty_bayar = totalPcs;
   if (hargaDus && Number(hargaDus) > 0) {
-    it.harga_beli = Math.round(Number(hargaDus) / (parseInt(isiDus, 10) || 1));
+    it.harga_beli_satuan = Math.round(Number(hargaDus) / (parseInt(isiDus, 10) || 1));
   }
-  it.subtotal = it.qty * (Number(it.harga_beli) || 0);
-  if (typeof renderDaftarBeli === 'function') renderDaftarBeli();
+  recalcItemBeli(it);
+  renderDaftarBeli();
   showToast(`Terkonversi: ${jmlDus} Dus × ${isiDus} = ${totalPcs} Pcs`, 'success');
 }
 
@@ -577,5 +621,122 @@ async function ubahHargaJualCepat(idx) {
   } catch (err) {
     hideLoading();
     showToast('Gagal update harga jual: ' + err.message, 'error');
+  }
+}
+
+// =========================================================================
+// INPUT BONUS BARANG GRATIS (FREE GOODS)
+// =========================================================================
+function inputBonusPembelian(idx) {
+  var it = window.beliCart[idx];
+  if (!it) return;
+
+  var mode = prompt(
+    `Input Bonus Gratis untuk "${it.nama}":\nKetik jumlah Pcs bonus (contoh: 5)\nAtau ketik format Dus seperti: 1x24 (1 Dus isi 24)`,
+    String(it.qty_bonus > 0 ? it.qty_bonus : 1)
+  );
+  if (!mode) return;
+
+  var bonusPcs = 0;
+  if (mode.toLowerCase().includes('x')) {
+    var parts = mode.toLowerCase().split('x');
+    bonusPcs = (parseInt(parts[0], 10) || 0) * (parseInt(parts[1], 10) || 1);
+  } else {
+    bonusPcs = parseInt(mode, 10) || 0;
+  }
+
+  if (bonusPcs < 0) return;
+  it.qty_bonus = bonusPcs;
+  recalcItemBeli(it);
+  renderDaftarBeli();
+  showToast(`Bonus +${bonusPcs} Pcs diterapkan (Total masuk: ${it.qty} Pcs)`, 'success');
+}
+
+function hapusBonusPembelian(idx) {
+  var it = window.beliCart[idx];
+  if (!it) return;
+  it.qty_bonus = 0;
+  recalcItemBeli(it);
+  renderDaftarBeli();
+}
+
+// =========================================================================
+// QUICK ADD BARANG BARU LANGSUNG DI HALAMAN PEMBELIAN
+// =========================================================================
+function bukaModalQuickAddBeli() {
+  var unitToko = document.getElementById('beliUnitToko').value;
+  var scanVal = (document.getElementById('beliScanInput')?.value || '').trim();
+
+  document.getElementById('qaBeliUnitLabel').innerText = unitToko;
+  document.getElementById('qaBeliBarcode').value = /^\d+$/.test(scanVal) ? scanVal : '';
+  document.getElementById('qaBeliNama').value = !/^\d+$/.test(scanVal) ? scanVal.toUpperCase() : '';
+  document.getElementById('qaBeliKategori').value = 'Makanan';
+  document.getElementById('qaBeliIsiDus').value = 1;
+  document.getElementById('qaBeliHargaBeli').value = '';
+  document.getElementById('qaBeliHargaJual').value = '';
+  document.getElementById('qaBeliLokasiRak').value = '';
+
+  document.getElementById('beliQuickAddModal').style.display = 'flex';
+  setTimeout(() => {
+    if (!document.getElementById('qaBeliBarcode').value) document.getElementById('qaBeliBarcode').focus();
+    else document.getElementById('qaBeliNama').focus();
+  }, 100);
+}
+
+function tutupModalQuickAddBeli() {
+  document.getElementById('beliQuickAddModal').style.display = 'none';
+}
+
+function generateBarcodeQuickAdd() {
+  document.getElementById('qaBeliBarcode').value = '899' + Date.now().toString().slice(-9);
+}
+
+async function simpanQuickAddBeli(e) {
+  e.preventDefault();
+  var unitToko = document.getElementById('beliUnitToko').value;
+  var barcode = document.getElementById('qaBeliBarcode').value.trim() || ('899' + Date.now().toString().slice(-9));
+  var nama = document.getElementById('qaBeliNama').value.trim().toUpperCase();
+  var kategori = document.getElementById('qaBeliKategori').value;
+  var isiDus = Math.max(1, parseInt(document.getElementById('qaBeliIsiDus').value, 10) || 1);
+  var hargaBeli = Math.max(0, Number(document.getElementById('qaBeliHargaBeli').value) || 0);
+  var hargaJual = Math.max(0, Number(document.getElementById('qaBeliHargaJual').value) || 0);
+  var lokasiRak = document.getElementById('qaBeliLokasiRak').value.trim().toUpperCase();
+  var supplier = (document.getElementById('beliSupplier')?.value || '').trim();
+
+  if (!nama) return showToast('Nama barang wajib diisi!', 'error');
+
+  showLoading('Mendaftarkan barang baru ke ' + unitToko + '...');
+  try {
+    const payload = {
+      barcode: barcode,
+      nama: nama,
+      kategori: kategori,
+      im: unitToko,
+      qty: 0,
+      harga_beli: hargaBeli,
+      harga_jual: hargaJual,
+      isi_per_dus: isiDus,
+      lokasi_rak: lokasiRak,
+      supplier: supplier
+    };
+
+    const { data, error } = await supaClient
+      .from('master_barang')
+      .insert([payload])
+      .select()
+      .single();
+
+    hideLoading();
+    if (error) throw error;
+
+    tutupModalQuickAddBeli();
+    if (document.getElementById('beliScanInput')) document.getElementById('beliScanInput').value = '';
+    window.isMasterLoaded = false;
+
+    tambahKeDaftarBeli(data || payload);
+    showToast(`"${nama}" terdaftar di ${unitToko} & masuk keranjang faktur!`, 'success');
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menambah barang: ' + err.message, 'error');
   }
 }
