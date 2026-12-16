@@ -1477,3 +1477,479 @@ function cetakUlangShiftByIndex(idx) {
 
 window.addEventListener('DOMContentLoaded', initPrintTutupShiftPOS);
 window.addEventListener('load', initPrintTutupShiftPOS);
+
+// =========================================================================
+// MODERN RESPONSIVE POS UI (PAS DI LAYAR HP & KOMPUTER + QUICK TAP PRODUK)
+// =========================================================================
+
+window.posModernQuickItems = [];
+window.posModernQuickCat = 'ALL';
+window.posModernMobileSheetOpen = false;
+
+function initModernResponsivePOS() {
+  var tabPos = document.getElementById('tab-pos-kasir');
+  if (!tabPos || tabPos.dataset.modernized === '1') return;
+  tabPos.dataset.modernized = '1';
+
+  // 1. RAPIKAN HEADER SHIFT: GABUNGKAN TOMBOL SEKUNDER KE DROPDOWN "MENU KASIR"
+  var headerCard = tabPos.firstElementChild;
+  if (headerCard) {
+    headerCard.className = 'bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs p-3 sm:p-4 flex items-center justify-between gap-2';
+    var rightBtnGroup = headerCard.lastElementChild;
+    if (rightBtnGroup) {
+      var btnClosing = rightBtnGroup.querySelector('button[onclick*="bukaModalClosingPOS"]');
+      var btnSync = document.getElementById('btnPosOfflineSync');
+
+      // Buat tombol dropdown Menu Kasir
+      var menuWrap = document.createElement('div');
+      menuWrap.className = 'relative';
+      menuWrap.innerHTML = `
+        <button type="button" onclick="togglePosMenuDropdown(event)"
+          class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-bars text-slate-600"></i>
+          <span class="hidden sm:inline">Menu Kasir</span>
+          <span id="posMenuBadgeCount" style="display:none;" class="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[9px] font-black">0</span>
+        </button>
+        <div id="posKasirMenuDropdown" style="display:none;"
+          class="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[85] py-1.5 text-xs overflow-hidden">
+          <button type="button" onclick="closePosMenuDropdown(); tundaTransaksiPOS();"
+            class="w-full px-3.5 py-2.5 text-left hover:bg-amber-50 text-slate-700 font-bold flex items-center gap-2.5">
+            <i class="fa-solid fa-pause text-amber-600 w-4"></i> <span>Tunda Transaksi</span>
+          </button>
+          <button type="button" onclick="closePosMenuDropdown(); bukaDaftarTundaPOS();"
+            class="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50 text-slate-700 font-bold flex items-center justify-between">
+            <span class="flex items-center gap-2.5"><i class="fa-solid fa-clock-rotate-left text-indigo-600 w-4"></i> Panggil Tunda</span>
+            <span id="posDropdownHoldCount" class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black">0</span>
+          </button>
+          <button type="button" onclick="closePosMenuDropdown(); if(typeof bukaModalReturPOS==='function') bukaModalReturPOS();"
+            class="w-full px-3.5 py-2.5 text-left hover:bg-rose-50 text-rose-700 font-bold flex items-center gap-2.5">
+            <i class="fa-solid fa-rotate-left text-rose-600 w-4"></i> <span>Retur / Batal Struk</span>
+          </button>
+          <button type="button" onclick="closePosMenuDropdown(); bukaRiwayatShiftPOS();"
+            class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-2.5">
+            <i class="fa-solid fa-receipt text-slate-600 w-4"></i> <span>Riwayat Shift</span>
+          </button>
+        </div>
+      `;
+
+      // Sembunyikan tombol lama yang berderet panjang (tetap ada di DOM agar ID tidak error)
+      rightBtnGroup.querySelectorAll('button').forEach(b => {
+        if (b !== btnClosing && b !== btnSync) {
+          b.style.display = 'none';
+        }
+      });
+
+      if (btnClosing) {
+        btnClosing.className = 'px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs active:scale-95 transition';
+        btnClosing.innerHTML = '<i class="fa-solid fa-lock"></i> <span>Tutup Shift</span>';
+        rightBtnGroup.insertBefore(menuWrap, btnClosing);
+      } else {
+        rightBtnGroup.appendChild(menuWrap);
+      }
+
+      document.addEventListener('click', function (ev) {
+        if (!menuWrap.contains(ev.target)) closePosMenuDropdown();
+      });
+    }
+  }
+
+  // 2. SUSUN ULANG GRID UTAMA POS (KIRI: SCAN + QUICK TAP + KERANJANG | KANAN: CHECKOUT)
+  var mainGrid = tabPos.querySelector('.grid.grid-cols-1.lg\\:grid-cols-12');
+  if (!mainGrid) return;
+
+  var leftCol = mainGrid.children[0];
+  var rightCol = mainGrid.children[1];
+  if (!leftCol || !rightCol) return;
+
+  leftCol.className = 'lg:col-span-7 bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs p-3 sm:p-5 space-y-3';
+  rightCol.id = 'posModernPaymentPanel';
+
+  // Tambahkan Rak Produk Cepat (Quick Tap) tepat di bawah bar scan barcode
+  var scanRow = leftCol.firstElementChild;
+  if (scanRow && !document.getElementById('posQuickTapShelf')) {
+    var quickShelf = document.createElement('div');
+    quickShelf.id = 'posQuickTapShelf';
+    quickShelf.className = 'bg-slate-50 rounded-2xl border border-slate-200/80 p-2.5 space-y-2';
+    quickShelf.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]" id="posQuickCatPills">
+          <button type="button" onclick="setPosQuickCategory('ALL')" data-qcat="ALL" class="px-2.5 py-1 rounded-lg font-black bg-emerald-600 text-white shrink-0">Semua</button>
+          <button type="button" onclick="setPosQuickCategory('Makanan')" data-qcat="Makanan" class="px-2.5 py-1 rounded-lg font-bold bg-white border text-slate-600 shrink-0">Makanan</button>
+          <button type="button" onclick="setPosQuickCategory('Minuman')" data-qcat="Minuman" class="px-2.5 py-1 rounded-lg font-bold bg-white border text-slate-600 shrink-0">Minuman</button>
+          <button type="button" onclick="setPosQuickCategory('ATK')" data-qcat="ATK" class="px-2.5 py-1 rounded-lg font-bold bg-white border text-slate-600 shrink-0">ATK</button>
+          <button type="button" onclick="setPosQuickCategory('Pembersih')" data-qcat="Pembersih" class="px-2.5 py-1 rounded-lg font-bold bg-white border text-slate-600 shrink-0">Pembersih</button>
+        </div>
+        <button type="button" id="btnTogglePosQuickShelf" onclick="togglePosQuickShelfGrid()"
+          class="text-[10px] font-black text-emerald-700 hover:underline shrink-0 px-1.5">
+          Sembunyikan
+        </button>
+      </div>
+      <div id="posQuickTapGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto custom-scrollbar">
+        <div class="col-span-full py-3 text-center text-[11px] text-slate-400">Memuat produk cepat...</div>
+      </div>
+    `;
+    scanRow.parentNode.insertBefore(quickShelf, scanRow.nextSibling);
+  }
+
+  // Tambahkan wadah Kartu Keranjang Mobile (tanpa scroll horizontal) di atas tabel desktop
+  var tableWrap = leftCol.querySelector('.overflow-x-auto');
+  if (tableWrap && !document.getElementById('posMobileCartCards')) {
+    tableWrap.classList.add('hidden', 'lg:block');
+    var mobileCards = document.createElement('div');
+    mobileCards.id = 'posMobileCartCards';
+    mobileCards.className = 'lg:hidden space-y-2 max-h-[44vh] overflow-y-auto custom-scrollbar';
+    mobileCards.innerHTML = '<div class="py-8 text-center text-xs text-slate-400 font-semibold">Keranjang kosong. Scan atau ketuk produk di atas.</div>';
+    tableWrap.parentNode.insertBefore(mobileCards, tableWrap);
+  }
+
+  // 3. MODERNISASI PANEL PEMBAYARAN KANAN (TOMBOL METODE BAYAR 1-TAP + BOTTOM SHEET HP)
+  enhancePosPaymentPanel(rightCol);
+
+  // 4. BUAT FLOATING CHECKOUT BAR KHUSUS LAYAR HP
+  if (!document.getElementById('posMobileStickyPayBar')) {
+    var stickyBar = document.createElement('div');
+    stickyBar.id = 'posMobileStickyPayBar';
+    stickyBar.style.display = 'none';
+    stickyBar.className = 'lg:hidden fixed bottom-16 inset-x-0 z-[65] px-3 pb-2 pointer-events-none';
+    stickyBar.innerHTML = `
+      <div class="max-w-lg mx-auto bg-slate-900 text-white rounded-2xl p-3 shadow-2xl border border-emerald-500/40 flex items-center justify-between gap-3 pointer-events-auto">
+        <div>
+          <div class="text-[10px] font-bold uppercase text-emerald-400">Total (<span id="posMobileStickyQty">0</span> item)</div>
+          <div id="posMobileStickyTotal" class="text-lg font-black font-mono leading-tight">Rp 0</div>
+        </div>
+        <button type="button" onclick="openPosMobilePaymentSheet()"
+          class="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-lg active:scale-95 transition flex items-center gap-1.5">
+          <span>Bayar</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+    `;
+    document.body.appendChild(stickyBar);
+  }
+
+  // 5. OBSERVER SINKRONISASI KERANJANG, TOTAL & HOLD COUNT
+  var tbody = document.getElementById('posCartTableBody');
+  if (tbody) {
+    var cartObs = new MutationObserver(() => {
+      syncPosMobileCardsFromTable();
+      syncPosStickyTotals();
+    });
+    cartObs.observe(tbody, { childList: true, subtree: true, characterData: true });
+  }
+
+  var totalEl = document.getElementById('posGrandTotalDisplay');
+  if (totalEl) {
+    var totObs = new MutationObserver(syncPosStickyTotals);
+    totObs.observe(totalEl, { childList: true, subtree: true, characterData: true });
+  }
+
+  var holdEl = document.getElementById('posHoldCount');
+  if (holdEl) {
+    var holdObs = new MutationObserver(() => {
+      var n = holdEl.innerText || '0';
+      var ddBadge = document.getElementById('posDropdownHoldCount');
+      var topBadge = document.getElementById('posMenuBadgeCount');
+      if (ddBadge) ddBadge.innerText = n;
+      if (topBadge) {
+        topBadge.innerText = n;
+        topBadge.style.display = Number(n) > 0 ? 'inline-block' : 'none';
+      }
+    });
+    holdObs.observe(holdEl, { childList: true, subtree: true, characterData: true });
+  }
+
+  // Tutup sheet HP otomatis jika struk selesai muncul
+  var receiptModal = document.getElementById('posReceiptModal');
+  if (receiptModal) {
+    var recObs = new MutationObserver(() => {
+      if (receiptModal.style.display !== 'none') {
+        closePosMobilePaymentSheet();
+      }
+    });
+    recObs.observe(receiptModal, { attributes: true, attributeFilter: ['style'] });
+  }
+
+  window.addEventListener('resize', applyPosResponsiveLayout);
+  applyPosResponsiveLayout();
+  loadPosQuickTapProducts();
+}
+
+function enhancePosPaymentPanel(rightCol) {
+  if (document.getElementById('posMobileSheetHeader')) return;
+
+  // Header khusus Bottom Sheet saat dibuka di HP
+  var sheetHdr = document.createElement('div');
+  sheetHdr.id = 'posMobileSheetHeader';
+  sheetHdr.className = 'lg:hidden flex items-center justify-between border-b pb-2.5';
+  sheetHdr.innerHTML = `
+    <span class="font-black text-sm text-slate-800 flex items-center gap-1.5">
+      <i class="fa-solid fa-wallet text-emerald-600"></i> Penyelesaian Pembayaran
+    </span>
+    <button type="button" onclick="closePosMobilePaymentSheet()"
+      class="w-8 h-8 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-black">✕</button>
+  `;
+  rightCol.insertBefore(sheetHdr, rightCol.firstChild);
+
+  // Tambahkan tombol pilihan cepat Metode Bayar (1-Tap Pill) di atas select asli
+  var metodeSelect = document.getElementById('posMetodeBayarMain');
+  if (metodeSelect && !document.getElementById('posMetodeQuickPills')) {
+    var pillBar = document.createElement('div');
+    pillBar.id = 'posMetodeQuickPills';
+    pillBar.className = 'grid grid-cols-3 gap-1.5';
+    pillBar.innerHTML = `
+      <button type="button" onclick="pilihMetodeBayarQuick('Tunai')" data-m="Tunai"
+        class="py-2 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-2xs transition">💵 Tunai</button>
+      <button type="button" onclick="pilihMetodeBayarQuick('QRIS')" data-m="QRIS"
+        class="py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">📱 QRIS</button>
+      <button type="button" onclick="pilihMetodeBayarQuick('EDC BRI')" data-m="EDC BRI"
+        class="py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">💳 EDC BRI</button>
+    `;
+    var gridPelanggan = metodeSelect.closest('.grid');
+    if (gridPelanggan) {
+      gridPelanggan.parentNode.insertBefore(pillBar, gridPelanggan);
+    }
+  }
+}
+
+function pilihMetodeBayarQuick(metode) {
+  var sel = document.getElementById('posMetodeBayarMain');
+  if (sel) {
+    sel.value = metode;
+    if (typeof onMetodeBayarPOSChange === 'function') onMetodeBayarPOSChange();
+  }
+  document.querySelectorAll('#posMetodeQuickPills button').forEach(btn => {
+    var active = btn.dataset.m === metode;
+    btn.className = active
+      ? 'py-2 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-2xs transition'
+      : 'py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+  });
+}
+
+// =========================================================================
+// LAYOUT RESPONSIVE HP vs KOMPUTER
+// =========================================================================
+function applyPosResponsiveLayout() {
+  var tabPos = document.getElementById('tab-pos-kasir');
+  var rightCol = document.getElementById('posModernPaymentPanel');
+  var stickyBar = document.getElementById('posMobileStickyPayBar');
+  if (!tabPos || !rightCol) return;
+
+  var isPosVisible = tabPos.style.display !== 'none';
+  var isDesktop = window.innerWidth >= 1024;
+
+  if (isDesktop) {
+    window.posModernMobileSheetOpen = false;
+    rightCol.style.display = 'block';
+    rightCol.className = 'lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3.5 sticky top-20';
+    if (stickyBar) stickyBar.style.display = 'none';
+  } else {
+    if (stickyBar) stickyBar.style.display = isPosVisible && !window.posModernMobileSheetOpen ? 'block' : 'none';
+    if (window.posModernMobileSheetOpen && isPosVisible) {
+      rightCol.style.display = 'block';
+      rightCol.className = 'fixed inset-x-0 bottom-0 z-[85] bg-white rounded-t-3xl border-t-2 border-emerald-500 shadow-[0_-20px_50px_rgba(15,23,42,0.45)] p-4 space-y-3 max-h-[88vh] overflow-y-auto';
+    } else {
+      rightCol.style.display = 'none';
+    }
+  }
+}
+
+function openPosMobilePaymentSheet() {
+  window.posModernMobileSheetOpen = true;
+  applyPosResponsiveLayout();
+  var inpUang = document.getElementById('posUangDiterima');
+  if (inpUang && document.getElementById('posWrapTunai')?.style.display !== 'none') {
+    setTimeout(() => inpUang.focus(), 100);
+  }
+}
+
+function closePosMobilePaymentSheet() {
+  window.posModernMobileSheetOpen = false;
+  applyPosResponsiveLayout();
+}
+
+function togglePosMenuDropdown(e) {
+  if (e) e.stopPropagation();
+  var dd = document.getElementById('posKasirMenuDropdown');
+  if (dd) dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+}
+
+function closePosMenuDropdown() {
+  var dd = document.getElementById('posKasirMenuDropdown');
+  if (dd) dd.style.display = 'none';
+}
+
+// =========================================================================
+// SINKRONISASI KARTU KERANJANG HP DARI TABEL DESKTOP (TANPA GESER SAMPING)
+// =========================================================================
+function syncPosMobileCardsFromTable() {
+  var tbody = document.getElementById('posCartTableBody');
+  var container = document.getElementById('posMobileCartCards');
+  if (!tbody || !container) return;
+
+  var rows = Array.from(tbody.querySelectorAll('tr'));
+  if (rows.length === 0 || (rows.length === 1 && rows[0].cells.length < 4)) {
+    container.innerHTML = '<div class="py-8 text-center text-xs text-slate-400 font-semibold">Keranjang kosong. Scan atau ketuk produk di atas.</div>';
+    return;
+  }
+
+  container.innerHTML = '';
+  rows.forEach((tr) => {
+    if (tr.cells.length < 4) return;
+    var namaHtml = tr.cells[0].innerHTML;
+    var hargaTxt = tr.cells[1].innerText.trim();
+    var subtotalTxt = tr.cells[3].innerText.trim();
+
+    var qtyCell = tr.cells[2];
+    var qtyButtons = qtyCell.querySelectorAll('button');
+    var qtyInput = qtyCell.querySelector('input');
+    var qtyVal = qtyInput ? qtyInput.value : (qtyCell.innerText.replace(/[^\d]/g, '') || '1');
+    var delBtn = tr.cells[4] ? tr.cells[4].querySelector('button') : null;
+
+    var card = document.createElement('div');
+    card.className = 'p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2.5';
+    card.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="text-xs font-black text-slate-800 leading-snug">${namaHtml}</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">${hargaTxt} • <b class="text-emerald-700 font-mono">${subtotalTxt}</b></div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-act="minus" class="w-8 h-8 rounded-xl bg-white border border-slate-300 font-black text-slate-700 active:scale-90">-</button>
+        <span class="w-7 text-center font-black text-xs text-slate-900">${qtyVal}</span>
+        <button type="button" data-act="plus" class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black active:scale-90">+</button>
+        <button type="button" data-act="del" class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 ml-1 active:scale-90">
+          <i class="fa-solid fa-trash-can text-xs"></i>
+        </button>
+      </div>
+    `;
+
+    card.querySelector('[data-act="minus"]').onclick = () => {
+      if (qtyButtons[0]) qtyButtons[0].click();
+    };
+    card.querySelector('[data-act="plus"]').onclick = () => {
+      if (qtyButtons[1]) qtyButtons[1].click();
+    };
+    card.querySelector('[data-act="del"]').onclick = () => {
+      if (delBtn) delBtn.click();
+    };
+
+    container.appendChild(card);
+  });
+}
+
+function syncPosStickyTotals() {
+  var totTxt = document.getElementById('posGrandTotalDisplay')?.innerText || 'Rp 0';
+  var qtyTxt = document.getElementById('posTotalQty')?.innerText || '0';
+  var stTot = document.getElementById('posMobileStickyTotal');
+  var stQty = document.getElementById('posMobileStickyQty');
+  if (stTot) stTot.innerText = totTxt;
+  if (stQty) stQty.innerText = qtyTxt;
+}
+
+// =========================================================================
+// RAK PRODUK CEPAT (QUICK TAP) UNTUK BARANG TANPA BARCODE
+// =========================================================================
+async function loadPosQuickTapProducts() {
+  var grid = document.getElementById('posQuickTapGrid');
+  if (!grid) return;
+
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var unitBadge = document.getElementById('posShiftUnitBadge')?.innerText?.trim();
+  var unit = (unitBadge && unitBadge !== '-' && unitBadge !== 'ALL') ? unitBadge : (u?.im || 'Banin');
+
+  try {
+    let q = supaClient
+      .from('master_barang')
+      .select('id, barcode, nama, kategori, harga_jual, qty, im')
+      .gt('qty', 0)
+      .order('nama', { ascending: true })
+      .limit(120);
+
+    if (unit && unit !== 'Gudang Pusat') {
+      q = q.eq('im', unit);
+    }
+
+    const { data, error } = await q;
+    if (!error && Array.isArray(data)) {
+      window.posModernQuickItems = data;
+      renderPosQuickTapGrid();
+    }
+  } catch (e) { /* abaikan jika offline */ }
+}
+
+function setPosQuickCategory(cat) {
+  window.posModernQuickCat = cat;
+  document.querySelectorAll('#posQuickCatPills button').forEach(btn => {
+    var active = btn.dataset.qcat === cat;
+    btn.className = active
+      ? 'px-2.5 py-1 rounded-lg font-black bg-emerald-600 text-white shrink-0'
+      : 'px-2.5 py-1 rounded-lg font-bold bg-white border text-slate-600 shrink-0';
+  });
+  renderPosQuickTapGrid();
+}
+
+function togglePosQuickShelfGrid() {
+  var grid = document.getElementById('posQuickTapGrid');
+  var btn = document.getElementById('btnTogglePosQuickShelf');
+  if (!grid) return;
+  var hide = grid.style.display !== 'none';
+  grid.style.display = hide ? 'none' : 'grid';
+  if (btn) btn.innerText = hide ? 'Tampilkan Produk' : 'Sembunyikan';
+}
+
+function renderPosQuickTapGrid() {
+  var grid = document.getElementById('posQuickTapGrid');
+  if (!grid) return;
+
+  var cat = window.posModernQuickCat;
+  var list = window.posModernQuickItems.filter(it => {
+    if (cat === 'ALL') return true;
+    return String(it.kategori || '').toLowerCase().includes(cat.toLowerCase());
+  }).slice(0, 24);
+
+  if (list.length === 0) {
+    grid.innerHTML = '<div class="col-span-full py-3 text-center text-[11px] text-slate-400">Tidak ada stok pada kategori ini.</div>';
+    return;
+  }
+
+  grid.innerHTML = list.map((it, i) => `
+    <button type="button" onclick="tapQuickProductPOS('${String(it.barcode || it.nama).replace(/'/g, "\\'")}')"
+      class="p-2 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-400 rounded-xl text-left transition active:scale-95 flex flex-col justify-between">
+      <div class="text-[11px] font-bold text-slate-800 line-clamp-1">${it.nama}</div>
+      <div class="flex items-center justify-between mt-1">
+        <span class="text-[10px] font-mono font-black text-emerald-700">Rp ${Number(it.harga_jual || 0).toLocaleString('id-ID')}</span>
+        <span class="text-[9px] text-slate-400">Stok ${it.qty}</span>
+      </div>
+    </button>
+  `).join('');
+}
+
+function tapQuickProductPOS(keyword) {
+  var inp = document.getElementById('posScanInput');
+  if (!inp) return;
+  inp.value = keyword;
+  if (typeof cariBarangPOS === 'function') {
+    cariBarangPOS({ key: 'Enter', preventDefault: function () {} });
+  }
+}
+
+// Hook saat membuka tab POS agar layout & produk cepat langsung diperbarui
+(function hookSwitchTabForModernPOS() {
+  var origSwitch = window.switchTab;
+  if (typeof origSwitch === 'function' && !origSwitch._modernPosWrapped) {
+    window.switchTab = function (tabName) {
+      origSwitch.apply(this, arguments);
+      if (tabName === 'pos-kasir') {
+        initModernResponsivePOS();
+        applyPosResponsiveLayout();
+        loadPosQuickTapProducts();
+      } else {
+        var stickyBar = document.getElementById('posMobileStickyPayBar');
+        if (stickyBar) stickyBar.style.display = 'none';
+      }
+    };
+    window.switchTab._modernPosWrapped = true;
+  }
+})();
+
+window.addEventListener('DOMContentLoaded', initModernResponsivePOS);
+window.addEventListener('load', initModernResponsivePOS);
