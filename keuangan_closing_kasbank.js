@@ -578,3 +578,225 @@ function openZahirTileModal(tileType) {
 
 window.addEventListener('DOMContentLoaded', initSimpleZahirDashboard);
 window.addEventListener('load', initSimpleZahirDashboard);
+
+// =========================================================================
+// PENYEDERHANAAN TAMPILAN OPERASIONAL (MASTER BARANG, PEMBELIAN, PO, BERANDA)
+// =========================================================================
+
+function initSimplifiedOperasionalUI() {
+  simplifyMasterBarangToolbar();
+  simplifyPembelianExtraFields();
+  unifyOrderPoWorkflow();
+  simplifyBerandaDashboard();
+}
+
+// 1. MASTER BARANG: RINGKAS 8 TOMBOL MENJADI 3 TOMBOL UTAMA + MENU "ALAT & DATA"
+function simplifyMasterBarangToolbar() {
+  var tab = document.getElementById('tab-master-barang');
+  if (!tab || document.getElementById('btnMasterAlatDataWrap')) return;
+
+  var btnTambah = document.getElementById('btnMasterTambah');
+  var btnBar = btnTambah ? btnTambah.parentElement : null;
+  if (!btnBar) return;
+
+  // Sembunyikan 5 tombol teknis/berbahaya agar tidak berjejer di layar utama
+  var secondaryOnclicks = ['exportMasterModal', 'cekBedaHargaKlik', 'previewZahirInput'];
+  btnBar.querySelectorAll('button').forEach(btn => {
+    var oc = btn.getAttribute('onclick') || '';
+    if (
+      btn.id === 'btnMasterImport' ||
+      btn.id === 'btnMasterHapusSemua' ||
+      secondaryOnclicks.some(key => oc.includes(key))
+    ) {
+      btn.style.display = 'none';
+      btn.dataset.hiddenBySimpleUi = '1';
+    }
+  });
+
+  // Pindahkan tombol "+ Tambah Baru" ke urutan paling depan agar mudah dijangkau
+  if (btnTambah) {
+    btnTambah.innerHTML = '<i class="fa-solid fa-plus"></i> <span>Tambah Barang</span>';
+    btnBar.insertBefore(btnTambah, btnBar.firstChild);
+  }
+
+  // Tambahkan tombol dropdown "Alat & Data"
+  var dropWrap = document.createElement('div');
+  dropWrap.id = 'btnMasterAlatDataWrap';
+  dropWrap.className = 'relative inline-block';
+  dropWrap.innerHTML = `
+    <button type="button" onclick="toggleMasterAlatDropdown(event)"
+      class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition">
+      <i class="fa-solid fa-sliders text-slate-600"></i>
+      <span>Alat & Data</span>
+      <i class="fa-solid fa-chevron-down text-[10px]"></i>
+    </button>
+    <div id="masterAlatDropdownMenu" style="display:none;"
+      class="absolute right-0 mt-1.5 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 py-1.5 text-xs overflow-hidden">
+      <button type="button" id="ddMasterImport" onclick="closeMasterAlatDropdown(); openImportBarangModal();"
+        class="w-full px-3.5 py-2.5 text-left hover:bg-blue-50 text-slate-700 font-bold flex items-center gap-2.5">
+        <i class="fa-solid fa-file-import text-blue-600 w-4"></i> <span>Import Excel Barang</span>
+      </button>
+      <button type="button" onclick="closeMasterAlatDropdown(); openModal('exportMasterModal');"
+        class="w-full px-3.5 py-2.5 text-left hover:bg-teal-50 text-slate-700 font-bold flex items-center gap-2.5">
+        <i class="fa-solid fa-file-excel text-teal-600 w-4"></i> <span>Ekspor Excel Barang</span>
+      </button>
+      <button type="button" onclick="closeMasterAlatDropdown(); cekBedaHargaKlik();"
+        class="w-full px-3.5 py-2.5 text-left hover:bg-amber-50 text-slate-700 font-bold flex items-center gap-2.5">
+        <i class="fa-solid fa-triangle-exclamation text-amber-500 w-4"></i> <span>Cek Beda Harga Unit</span>
+      </button>
+      <button type="button" onclick="closeMasterAlatDropdown(); document.getElementById('previewZahirInput')?.click();"
+        class="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50 text-slate-700 font-bold flex items-center gap-2.5">
+        <i class="fa-solid fa-broom text-indigo-600 w-4"></i> <span>Cuci File Zahir</span>
+      </button>
+      <div id="ddMasterDangerDivider" class="border-t border-slate-100 my-1"></div>
+      <button type="button" id="ddMasterHapusSemua" onclick="closeMasterAlatDropdown(); promptDeleteAllMasterItems();"
+        class="w-full px-3.5 py-2.5 text-left hover:bg-rose-50 text-rose-600 font-black flex items-center gap-2.5">
+        <i class="fa-solid fa-trash-can w-4"></i> <span>Hapus Semua Barang</span>
+      </button>
+    </div>
+  `;
+  btnBar.appendChild(dropWrap);
+
+  document.addEventListener('click', function (ev) {
+    if (!dropWrap.contains(ev.target)) closeMasterAlatDropdown();
+  });
+}
+
+function toggleMasterAlatDropdown(e) {
+  if (e) e.stopPropagation();
+  var menu = document.getElementById('masterAlatDropdownMenu');
+  if (!menu) return;
+
+  // Sesuaikan hak akses dengan status tombol asli
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var roleLow = String(u?.role || '').toLowerCase();
+  var isKasirOnly = roleLow.includes('kasir') && !roleLow.includes('admin') && !roleLow.includes('kepala');
+
+  var ddImp = document.getElementById('ddMasterImport');
+  var ddDel = document.getElementById('ddMasterHapusSemua');
+  var ddDiv = document.getElementById('ddMasterDangerDivider');
+  if (ddImp) ddImp.style.display = isKasirOnly ? 'none' : 'flex';
+  if (ddDel) ddDel.style.display = isKasirOnly ? 'none' : 'flex';
+  if (ddDiv) ddDiv.style.display = isKasirOnly ? 'none' : 'block';
+
+  menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+}
+
+function closeMasterAlatDropdown() {
+  var menu = document.getElementById('masterAlatDropdownMenu');
+  if (menu) menu.style.display = 'none';
+}
+
+// 2. PEMBELIAN GUDANG: BERSIHKAN BLOK DUPLIKAT & LIPAT DISKON/PPN/ONGKIR
+function simplifyPembelianExtraFields() {
+  // Hapus blok duplikat yang berada di luar #beliSubTabInput
+  var allDiskon = document.querySelectorAll('#beliDiskonRp');
+  if (allDiskon.length > 1) {
+    var orphanBox = allDiskon[0].closest('.grid');
+    if (orphanBox && !orphanBox.closest('#beliSubTabInput')) {
+      orphanBox.remove();
+    }
+  }
+
+  var realDiskon = document.getElementById('beliDiskonRp');
+  var extraBox = realDiskon ? realDiskon.closest('.grid') : null;
+  if (!extraBox || document.getElementById('btnToggleBeliExtra')) return;
+
+  extraBox.style.display = 'none';
+  var toggleBar = document.createElement('div');
+  toggleBar.className = 'flex items-center justify-between';
+  toggleBar.innerHTML = `
+    <button type="button" id="btnToggleBeliExtra" onclick="toggleBeliExtraFields()"
+      class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition">
+      <i class="fa-solid fa-sliders text-blue-600"></i>
+      <span>+ Diskon Faktur / PPN / Ongkir (Opsional)</span>
+    </button>
+    <span class="text-[10px] text-slate-400">Klik hanya jika faktur supplier memakai potongan/PPN</span>
+  `;
+  extraBox.parentNode.insertBefore(toggleBar, extraBox);
+}
+
+function toggleBeliExtraFields() {
+  var realDiskon = document.getElementById('beliDiskonRp');
+  var extraBox = realDiskon ? realDiskon.closest('.grid') : null;
+  var btn = document.getElementById('btnToggleBeliExtra');
+  if (!extraBox) return;
+
+  var isHidden = extraBox.style.display === 'none';
+  extraBox.style.display = isHidden ? 'grid' : 'none';
+  if (btn) {
+    btn.innerHTML = isHidden
+      ? '<i class="fa-solid fa-chevron-up text-blue-600"></i> <span>Sembunyikan Diskon / PPN / Ongkir</span>'
+      : '<i class="fa-solid fa-sliders text-blue-600"></i> <span>+ Diskon Faktur / PPN / Ongkir (Opsional)</span>';
+  }
+}
+
+// 3. ORDER PO: SATUKAN PO SUPPLIER KE FORM CEPAT (KATALOG KARTU KHUSUS WALI SANTRI)
+function unifyOrderPoWorkflow() {
+  if (window._poWorkflowUnified) return;
+  window._poWorkflowUnified = true;
+
+  var origSwitchTab = window.switchTab;
+  if (typeof origSwitchTab === 'function') {
+    window.switchTab = function (tabName) {
+      var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+      var roleLow = String(u?.role || '').toLowerCase();
+      var isWali = roleLow.includes('wali');
+
+      if (tabName === 'order-create' && !isWali && typeof bukaPusatKontrolDC === 'function' && typeof cekBolehAksesDC === 'function' && cekBolehAksesDC()) {
+        bukaPusatKontrolDC('po');
+        return;
+      }
+
+      origSwitchTab.apply(this, arguments);
+
+      if (tabName === 'dashboard') {
+        setTimeout(applyRoleBasedDashboardCards, 80);
+      }
+    };
+  }
+}
+
+// 4. BERANDA UTAMA: HILANGKAN DUPLIKAT KARTU STOK & SESUAIKAN PER JABATAN
+function simplifyBerandaDashboard() {
+  // Sembunyikan alert Stok Kritis ganda karena sudah tampil di kartu KPI atas
+  var alertStok = document.getElementById('alertBoxStok');
+  if (alertStok) alertStok.style.display = 'none';
+
+  // Pindahkan kotak Batch Hampir Expired ke dalam grid #dashboardQuickAlerts agar sejajar rapi
+  var quickGrid = document.getElementById('dashboardQuickAlerts');
+  var alertExp = document.getElementById('alertBoxExpired');
+  if (quickGrid && alertExp && alertExp.parentElement !== quickGrid) {
+    quickGrid.appendChild(alertExp);
+  }
+
+  applyRoleBasedDashboardCards();
+}
+
+function applyRoleBasedDashboardCards() {
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  if (!u) return;
+
+  var roleLow = String(u.role || '').toLowerCase();
+  var isAdminOrMgr = roleLow.includes('admin') || roleLow.includes('kepala');
+  var isKasir = roleLow.includes('kasir') && !isAdminOrMgr;
+  var isGudang = roleLow.includes('gudang') && !isAdminOrMgr;
+
+  var cardOmzet = document.getElementById('cardKpiOmzet');
+  var cardStok = document.getElementById('cardKpiStok');
+  var cardChartPos = document.getElementById('cardChartPos');
+  var alertHutang = document.getElementById('alertBoxHutang');
+  var alertExp = document.getElementById('alertBoxExpired');
+
+  if (isKasir) {
+    if (cardStok) cardStok.style.display = 'none';
+    if (alertHutang) alertHutang.style.display = 'none';
+    if (alertExp) alertExp.style.display = 'none';
+  } else if (isGudang) {
+    if (cardOmzet) cardOmzet.style.display = 'none';
+    if (cardChartPos) cardChartPos.style.display = 'none';
+  }
+}
+
+window.addEventListener('DOMContentLoaded', initSimplifiedOperasionalUI);
+window.addEventListener('load', initSimplifiedOperasionalUI);
