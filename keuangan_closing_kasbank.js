@@ -800,3 +800,234 @@ function applyRoleBasedDashboardCards() {
 
 window.addEventListener('DOMContentLoaded', initSimplifiedOperasionalUI);
 window.addEventListener('load', initSimplifiedOperasionalUI);
+
+// =========================================================================
+// DASHBOARD BERANDA SUPER SIMPEL (1 LAYAR RINGKAS SESUAI JABATAN)
+// =========================================================================
+
+function initUltraSimpleDashboard() {
+  var tabDash = document.getElementById('tab-dashboard');
+  if (!tabDash || document.getElementById('ultraSimpleDashBox')) return;
+
+  // Buat wadah dashboard ringkas di bagian atas #tab-dashboard
+  var box = document.createElement('div');
+  box.id = 'ultraSimpleDashBox';
+  box.className = 'space-y-4';
+  box.innerHTML = `
+    <!-- 1. BARIS STATUS HARIAN & AKSI UTAMA -->
+    <div class="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base shrink-0">
+          <i class="fa-solid fa-store"></i>
+        </div>
+        <div class="min-w-0">
+          <h2 id="usDashGreeting" class="text-sm sm:text-base font-black text-slate-800 truncate">Selamat Bertugas</h2>
+          <p id="usDashChecklistStatus" class="text-[11px] text-slate-500 font-semibold truncate">Memeriksa status tugas hari ini...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="usDashPrimaryBtn" onclick="goToMyChecklist()"
+          class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs flex items-center gap-1.5 transition active:scale-95">
+          <i class="fa-solid fa-clipboard-check"></i> <span>Isi Ceklis</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. TIGA KARTU RINGKASAN INTI (DINAMIS SESUAI JABATAN) -->
+    <div id="usDashCardsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+
+    <!-- 3. TIGA TOMBOL PINTAS CEPAT + SAKLAR GRAFIK -->
+    <div class="bg-white p-3.5 rounded-3xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+      <div id="usDashQuickButtons" class="flex flex-wrap items-center gap-2"></div>
+      <button type="button" id="btnToggleDashCharts" onclick="toggleUltraSimpleCharts()"
+        class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ml-auto">
+        <i class="fa-solid fa-chart-column text-emerald-600"></i>
+        <span>Lihat Grafik</span>
+      </button>
+    </div>
+  `;
+
+  tabDash.insertBefore(box, tabDash.firstChild);
+
+  // Rapikan & lipat elemen lama yang padat tanpa menghapus ID-nya (agar update data dari app.js tetap berjalan)
+  ['dashboardDailyReminderBanner', 'dashboardKpiGrid', 'dashboardQuickAlerts', 'gudangDashboardPanel'].forEach(id => {
+    var el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+
+  var chartsGrid = document.getElementById('dashboardChartsGrid');
+  if (chartsGrid) {
+    chartsGrid.style.display = 'none';
+    chartsGrid.dataset.folded = '1';
+  }
+
+  // Sinkronkan angka live dari elemen bawaan app.js setiap kali data selesai dimuat
+  var syncIds = [
+    'statPosToday', 'statPosMonth', 'statStokKritis',
+    'statKinerjaBanin', 'statKinerjaBanat',
+    'alertSetoranCount', 'alertHutangCount', 'alertExpiredCount',
+    'reminderBannerTitle', 'reminderBannerDesc'
+  ];
+  var obs = new MutationObserver(() => renderUltraSimpleDashboardContent());
+  syncIds.forEach(id => {
+    var target = document.getElementById(id);
+    if (target) obs.observe(target, { childList: true, subtree: true, characterData: true });
+  });
+
+  renderUltraSimpleDashboardContent();
+}
+
+function toggleUltraSimpleCharts() {
+  var chartsGrid = document.getElementById('dashboardChartsGrid');
+  var btn = document.getElementById('btnToggleDashCharts');
+  if (!chartsGrid) return;
+
+  var isHidden = chartsGrid.style.display === 'none';
+  chartsGrid.style.display = isHidden ? 'grid' : 'none';
+  if (btn) {
+    btn.innerHTML = isHidden
+      ? '<i class="fa-solid fa-eye-slash text-slate-500"></i> <span>Sembunyikan Grafik</span>'
+      : '<i class="fa-solid fa-chart-column text-emerald-600"></i> <span>Lihat Grafik</span>';
+  }
+}
+
+function renderUltraSimpleDashboardContent() {
+  var box = document.getElementById('ultraSimpleDashBox');
+  var waliPanel = document.getElementById('waliDashboardPanel');
+  if (!box) return;
+
+  // Jika akun Wali Santri sedang aktif, sembunyikan dashboard staf ini
+  if (waliPanel && waliPanel.style.display !== 'none') {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+
+  // Pastikan elemen bawaan yang padat tetap tersembunyi jika app.js sempat menampilkannya ulang
+  ['dashboardDailyReminderBanner', 'dashboardKpiGrid', 'dashboardQuickAlerts', 'gudangDashboardPanel'].forEach(id => {
+    var el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var namaUser = u?.nama || 'Tim Islam Mart';
+  var roleStr = String(u?.role || '');
+  var roleLow = roleStr.toLowerCase();
+  var imStr = String(u?.im || '');
+
+  var isAdminOrMgr = roleLow.includes('admin') || roleLow.includes('kepala') || roleLow.includes('keuangan');
+  var isKasir = roleLow.includes('kasir') && !isAdminOrMgr;
+  var isGudang = roleLow.includes('gudang') && !isAdminOrMgr;
+
+  // 1. Update Salam & Status Ceklis
+  var greetEl = document.getElementById('usDashGreeting');
+  if (greetEl) greetEl.innerText = `Ahlan, ${namaUser}`;
+
+  var remTitle = document.getElementById('reminderBannerTitle')?.innerText || '';
+  var remDesc = document.getElementById('reminderBannerDesc')?.innerText || '';
+  var statusEl = document.getElementById('usDashChecklistStatus');
+  if (statusEl) {
+    statusEl.innerText = remDesc || remTitle || `${roleStr} ${imStr ? '• ' + imStr : ''}`;
+  }
+
+  // Ambil angka live dari elemen tersembunyi
+  var omzetHariIni = document.getElementById('statPosToday')?.innerText || 'Rp 0';
+  var omzetBulanIni = document.getElementById('statPosMonth')?.innerText || 'Bulan ini: Rp 0';
+  var stokKritis = document.getElementById('statStokKritis')?.innerText || '0';
+  var expCount = document.getElementById('alertExpiredCount')?.innerText || '0';
+  var setoranCount = document.getElementById('alertSetoranCount')?.innerText || '0';
+  var hutangCount = document.getElementById('alertHutangCount')?.innerText || '0';
+  var skorBanin = document.getElementById('statKinerjaBanin')?.innerText || '0%';
+  var skorBanat = document.getElementById('statKinerjaBanat')?.innerText || '0%';
+
+  var cardsGrid = document.getElementById('usDashCardsGrid');
+  var quickBar = document.getElementById('usDashQuickButtons');
+  if (!cardsGrid || !quickBar) return;
+
+  // 2. Render 3 Kartu & 3 Tombol Pintas Sesuai Jabatan
+  if (isKasir) {
+    var skorUnit = imStr.toLowerCase().includes('banat') ? skorBanat : skorBanin;
+    cardsGrid.innerHTML = `
+      <div onclick="switchTab('pos-kasir')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-emerald-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Omzet POS Hari Ini</span>
+        <div class="text-xl font-black text-emerald-700 mt-1">${omzetHariIni}</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">${omzetBulanIni}</div>
+      </div>
+      <div onclick="switchTab('pos-kasir')" class="bg-emerald-600 text-white p-4 rounded-3xl shadow-xs hover:bg-emerald-700 cursor-pointer transition flex flex-col justify-between">
+        <span class="text-[10px] font-bold uppercase text-emerald-100">Transaksi Kasir</span>
+        <div class="text-lg font-black mt-1 flex items-center justify-between">
+          <span>Buka Kasir POS</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </div>
+        <div class="text-[11px] text-emerald-100 mt-0.5">Scan barcode & cetak struk</div>
+      </div>
+      <div onclick="switchTab('data-history')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-teal-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Disiplin Ceklis ${imStr || 'Toko'}</span>
+        <div class="text-xl font-black text-teal-700 mt-1">${skorUnit}</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Klik untuk lihat riwayat ceklis</div>
+      </div>
+    `;
+    quickBar.innerHTML = `
+      <button type="button" onclick="switchTab('pos-kasir')" class="px-3.5 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-black">+ Kasir POS</button>
+      <button type="button" onclick="switchTab('master-barang')" class="px-3.5 py-2 bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold">Cek Harga & Label</button>
+      <button type="button" onclick="switchTab('stock-opname')" class="px-3.5 py-2 bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold">Stock Opname</button>
+    `;
+  } else if (isGudang) {
+    cardsGrid.innerHTML = `
+      <div onclick="switchTab('master-barang')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-amber-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Barang Stok Kritis (≤ 5)</span>
+        <div class="text-xl font-black text-amber-600 mt-1">${stokKritis} Item</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Klik untuk cek daftar stok</div>
+      </div>
+      <div onclick="if(typeof bukaRadarExpired==='function') bukaRadarExpired();" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-orange-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Batch Hampir Expired</span>
+        <div class="text-xl font-black text-orange-600 mt-1">${expCount} Batch</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Masa berlaku ≤ 60 hari</div>
+      </div>
+      <div onclick="if(typeof bukaPusatKontrolDC==='function' && cekBolehAksesDC()){ bukaPusatKontrolDC('dashboard'); } else { switchTab('mutasi-stok'); }"
+        class="bg-indigo-600 text-white p-4 rounded-3xl shadow-xs hover:bg-indigo-700 cursor-pointer transition flex flex-col justify-between">
+        <span class="text-[10px] font-bold uppercase text-indigo-200">Kontrol Gudang</span>
+        <div class="text-lg font-black mt-1 flex items-center justify-between">
+          <span>Buka Mutasi & DC</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </div>
+        <div class="text-[11px] text-indigo-100 mt-0.5">Kirim stok, RO cabang & PO</div>
+      </div>
+    `;
+    quickBar.innerHTML = `
+      <button type="button" onclick="switchTab('pembelian-gudang')" class="px-3.5 py-2 bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-xs font-black">+ Input Faktur Masuk</button>
+      <button type="button" onclick="switchTab('mutasi-stok')" class="px-3.5 py-2 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-black">Mutasi Stok</button>
+      <button type="button" onclick="switchTab('stock-opname')" class="px-3.5 py-2 bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold">Stock Opname</button>
+    `;
+  } else {
+    // Tampilan Ringkas untuk Admin / Kepala Toko / Keuangan
+    cardsGrid.innerHTML = `
+      <div onclick="switchTab('keuangan-retail')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-emerald-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Omzet POS Hari Ini</span>
+        <div class="text-xl font-black text-emerald-700 mt-1">${omzetHariIni}</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">${omzetBulanIni}</div>
+      </div>
+      <div onclick="switchTab('master-barang')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-amber-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Perhatian Stok & Expired</span>
+        <div class="text-xl font-black text-amber-600 mt-1">${stokKritis} Kritis • ${expCount} ED</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Stok ≤ 5 pcs & batch ≤ 60 hari</div>
+      </div>
+      <div onclick="switchTab('keuangan-retail')" class="bg-white p-4 rounded-3xl border border-slate-200 hover:border-purple-400 cursor-pointer transition">
+        <span class="text-[10px] font-bold uppercase text-slate-400">Setoran & Hutang Tempo</span>
+        <div class="text-xl font-black text-purple-700 mt-1">${setoranCount} Setoran • ${hutangCount} Faktur</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Klik untuk verifikasi & pelunasan</div>
+      </div>
+    `;
+    quickBar.innerHTML = `
+      <button type="button" onclick="switchTab('keuangan-retail')" class="px-3.5 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-black">Dashboard Keuangan</button>
+      <button type="button" onclick="if(typeof bukaPusatKontrolDC==='function') bukaPusatKontrolDC('dashboard');" class="px-3.5 py-2 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-black">Pusat Kontrol DC</button>
+      <button type="button" onclick="switchTab('pembelian-gudang')" class="px-3.5 py-2 bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold">Input Pembelian</button>
+    `;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', initUltraSimpleDashboard);
+window.addEventListener('load', () => {
+  initUltraSimpleDashboard();
+  setTimeout(renderUltraSimpleDashboardContent, 600);
+});
