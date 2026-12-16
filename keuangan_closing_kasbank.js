@@ -1,798 +1,580 @@
 // =========================================================================
-// MODUL PELENGKAP STANDAR AKUNTANSI RITEL ISLAM MART:
-// 1. Buku Mutasi Kas <-> Bank, Setoran Yayasan & Pelunasan Hutang Tempo
-// 2. Tutup Buku Bulanan (Monthly Closing Snapshot + Auto Saldo Awal Bulan Depan)
-// 3. Retur Penjualan / Pembatalan Struk Kasir POS (Potong Omzet + Kembali Stok)
+// DASHBOARD KEUANGAN SIMPEL ALA ZAHIR ACCOUNTING (3 GRAFIK + 5 TOMBOL UTAMA)
 // =========================================================================
 
-window.cachedMutasiKasBank = [];
-window.cachedClosingSnapshot = null;
-window.posReturSelectedTrx = null;
-window.posReturItemsDraft = [];
+window.zahirSimpleCharts = { lr: null, kat: null, trend12: null };
+window.zahirSimpleData = null;
 
-// =========================================================================
-// 1. INJEKSI STATUS TUTUP BUKU & TAB "7. BUKU KAS & BANK" KE STANDAR RITEL
-// =========================================================================
-function initClosingDanKasBankUI() {
-  var paneStd = document.getElementById('keuSubTabStandar');
-  if (paneStd && !document.getElementById('stdViewBtn_kasbank')) {
-    // Tambah tombol tab ke-7 "7. Buku Kas & Bank"
-    var btnPenyesuaian = document.getElementById('stdViewBtn_penyesuaian');
-    if (btnPenyesuaian && btnPenyesuaian.parentElement) {
-      var btnKb = document.createElement('button');
-      btnKb.type = 'button';
-      btnKb.id = 'stdViewBtn_kasbank';
-      btnKb.className = 'px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white';
-      btnKb.innerText = '7. Buku Kas & Bank';
-      btnKb.onclick = function () { switchStandarKeuView('kasbank'); };
-      btnPenyesuaian.parentElement.appendChild(btnKb);
-    }
+function initSimpleZahirDashboard() {
+  var section = document.getElementById('tab-keuangan-retail');
+  if (!section || document.getElementById('keuSubTabZahirDash')) return;
 
-    // Tambah Bar Status Tutup Buku & Tombol Mutasi Kas/Bank di atas KPI Bar
-    var kpiBar = document.getElementById('stdKeuKpiBar');
-    if (kpiBar && kpiBar.parentElement) {
-      var statusBanner = document.createElement('div');
-      statusBanner.id = 'stdKeuClosingBanner';
-      statusBanner.className = 'p-3 rounded-2xl border bg-slate-50 border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs';
-      statusBanner.innerHTML = '<span class="text-slate-500 font-semibold">Memeriksa status tutup buku periode...</span>';
-      kpiBar.parentElement.insertBefore(statusBanner, kpiBar);
-    }
+  // 1. Rapikan bar navigasi atas Keuangan menjadi 3 tab simpel saja
+  var btnSetoran = document.getElementById('btnKeuSubSetoran');
+  var btnBiaya = document.getElementById('btnKeuSubBiaya');
+  var btnLaba = document.getElementById('btnKeuSubLaba');
+  var btnStd = document.getElementById('btnKeuSubStandar');
+  var btnZahirOld = document.getElementById('btnKeuSubZahir');
 
-    // Tambah Modal Input Mutasi Kas/Bank & Pelunasan Hutang Tempo
-    var modalKb = document.createElement('div');
-    modalKb.id = 'stdKeuKasBankModal';
-    modalKb.style.display = 'none';
-    modalKb.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] items-center justify-center p-4';
-    modalKb.innerHTML = `
-      <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-4 bg-teal-900 text-white flex items-center justify-between">
-          <div>
-            <h3 class="font-black text-sm">Catat Mutasi Kas/Bank & Pelunasan Tempo</h3>
-            <p class="text-[11px] text-teal-200">Menjaga saldo Kas Tunai, Bank & Hutang Supplier tetap akurat di Neraca.</p>
-          </div>
-          <button type="button" onclick="document.getElementById('stdKeuKasBankModal').style.display='none'" class="w-8 h-8 rounded-full bg-white/15 font-black">✕</button>
+  if (btnSetoran && btnSetoran.parentElement) {
+    var navBar = btnSetoran.parentElement;
+    navBar.className = 'max-w-2xl mx-auto grid grid-cols-3 gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm';
+
+    // Sembunyikan tab lama yang terlalu banyak pilihan
+    if (btnLaba) btnLaba.style.display = 'none';
+    if (btnStd) btnStd.style.display = 'none';
+    if (btnZahirOld) btnZahirOld.style.display = 'none';
+
+    // Buat Tab 1: Dashboard Keuangan (Ala Zahir)
+    var btnDash = document.createElement('button');
+    btnDash.type = 'button';
+    btnDash.id = 'btnKeuSubZahirDash';
+    btnDash.className = 'py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 bg-[#0d5c8a] text-white shadow-sm';
+    btnDash.innerHTML = '<i class="fa-solid fa-chart-simple"></i> <span>1. Dashboard</span>';
+    btnDash.onclick = function () { switchKeuSubTab('zahirdash'); };
+
+    navBar.insertBefore(btnDash, btnSetoran);
+    if (btnSetoran) btnSetoran.innerHTML = '<i class="fa-solid fa-money-bill-transfer"></i> <span>2. Setoran Kasir</span>';
+    if (btnBiaya) btnBiaya.innerHTML = '<i class="fa-solid fa-receipt"></i> <span>3. Biaya & Kas</span>';
+  }
+
+  // 2. Buat Kontainer Utama Dashboard Zahir (3 Grafik + 5 Kotak Menu Kanan)
+  var dashPane = document.createElement('div');
+  dashPane.id = 'keuSubTabZahirDash';
+  dashPane.className = 'bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden';
+  dashPane.innerHTML = `
+    <!-- TOP BAR BIRU ALA ZAHIR -->
+    <div class="bg-[#0d5c8a] text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <i class="fa-solid fa-chart-column text-sky-200 text-lg"></i>
+        <div>
+          <h2 id="zDashHeaderTitle" class="font-black text-sm sm:text-base tracking-wide">Laba Rugi - Islam Mart</h2>
+          <p class="text-[10px] text-sky-100">Ringkasan Grafik Keuangan & Akses Cepat 5 Laporan Utama</p>
         </div>
-        <form onsubmit="simpanMutasiKasBank(event)" class="p-5 space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Tanggal *</label>
-              <input type="date" id="kbTanggal" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold">
-            </div>
-            <div>
-              <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Unit Terkait *</label>
-              <select id="kbUnitToko" required class="w-full p-2.5 bg-slate-50 border rounded-xl font-bold">
-                <option value="ALL">Pusat / Konsolidasi</option>
-                <option value="Banin">Toko IM Banin</option>
-                <option value="Banat">Toko IM Banat</option>
-                <option value="Kantin Daycare">Kantin Daycare</option>
-                <option value="Gudang Pusat">Gudang Pusat (DC)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Jenis Transaksi Kas / Bank *</label>
-            <select id="kbJenisMutasi" onchange="onJenisMutasiKasBankChange()" required class="w-full p-2.5 bg-teal-50 border border-teal-300 rounded-xl font-black text-teal-950">
-              <option value="SETOR_BANK">1. Setor Tunai Brankas → Rekening Bank (Kas -, Bank +)</option>
-              <option value="TARIK_BANK">2. Tarik Tunai dari Bank → Kas Laci (Bank -, Kas +)</option>
-              <option value="BAYAR_TEMPO_BANK">3. Pelunasan Faktur Tempo via Transfer Bank (Bank -, Hutang -)</option>
-              <option value="BAYAR_TEMPO_KAS">4. Pelunasan Faktur Tempo via Kas Tunai (Kas -, Hutang -)</option>
-              <option value="KOREKSI_BIAYA_BANK">5. Reklasifikasi Gaji/Biaya Dibayar Transfer Bank (Kas +, Bank -)</option>
-              <option value="MODAL_MASUK_BANK">6. Tambahan Suntikan Modal Yayasan ke Bank (Bank +, Ekuitas +)</option>
-              <option value="SETOR_YAYASAN_BANK">7. Penyerahan Hasil Usaha ke Yayasan dari Bank (Bank -, Ekuitas -)</option>
-            </select>
-          </div>
-
-          <!-- Pilihan Faktur Tempo (muncul jika pilih Pelunasan Tempo) -->
-          <div id="kbWrapFakturTempo" style="display:none;" class="p-3 bg-rose-50/70 border border-rose-200 rounded-2xl space-y-2">
-            <label class="block font-bold text-rose-800 uppercase text-[10px]">Pilih Faktur Tempo yang Dibayar *</label>
-            <select id="kbFakturSelect" onchange="onSelectFakturKasBank()" class="w-full p-2 bg-white border border-rose-300 rounded-xl font-bold text-slate-800">
-              <option value="">-- Memuat daftar faktur tempo... --</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Nominal (Rp) *</label>
-            <input type="number" id="kbNominal" min="1" required placeholder="0" class="w-full p-2.5 bg-slate-50 border rounded-xl font-mono font-black text-right text-base">
-          </div>
-
-          <div>
-            <label class="block font-bold text-slate-600 uppercase text-[10px] mb-1">Keterangan / No. Referensi Transfer</label>
-            <input type="text" id="kbKeterangan" placeholder="Contoh: Setoran omzet pekan ke-2 ke BRI..." class="w-full p-2.5 bg-slate-50 border rounded-xl">
-          </div>
-
-          <div class="pt-2 flex justify-end gap-2">
-            <button type="button" onclick="document.getElementById('stdKeuKasBankModal').style.display='none'" class="px-4 py-2 bg-slate-100 rounded-xl font-bold">Batal</button>
-            <button type="submit" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-black">Simpan Transaksi</button>
-          </div>
-        </form>
       </div>
-    `;
-    paneStd.appendChild(modalKb);
-  }
-
-  // Sambungkan switchStandarKeuView agar mengenali 'kasbank'
-  var origSwitchView = window.switchStandarKeuView;
-  if (typeof origSwitchView === 'function' && !origSwitchView._kbWrapped) {
-    window.switchStandarKeuView = function (viewName) {
-      var btnKb = document.getElementById('stdViewBtn_kasbank');
-      if (btnKb) {
-        btnKb.className = (viewName === 'kasbank')
-          ? 'px-3 py-2 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-2xs'
-          : 'px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white';
-      }
-      if (viewName === 'kasbank') {
-        window.activeStandarKeuView = 'kasbank';
-        ['pnl', 'neraca', 'kategori', 'piutang', 'cashflow', 'penyesuaian'].forEach(v => {
-          var b = document.getElementById('stdViewBtn_' + v);
-          if (b) b.className = 'px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white';
-        });
-        renderBukuKasBankView();
-        return;
-      }
-      origSwitchView.apply(this, arguments);
-    };
-    window.switchStandarKeuView._kbWrapped = true;
-  }
-
-  // Bungkus loadStandarLaporanKeuangan agar memperhitungkan Mutasi Kas/Bank, Retur POS, dan Snapshot Tutup Buku
-  var origLoadStd = window.loadStandarLaporanKeuangan;
-  if (typeof origLoadStd === 'function' && !origLoadStd._closingWrapped) {
-    window.loadStandarLaporanKeuangan = async function () {
-      await origLoadStd.apply(this, arguments);
-      await terapkanRekonsiliasiDanTutupBuku();
-    };
-    window.loadStandarLaporanKeuangan._closingWrapped = true;
-  }
-
-  // Suntik tombol "↩️ Retur / Batal Struk" di Header Kasir POS
-  injectTombolReturPOS();
-}
-
-// =========================================================================
-// 2. REKONSILIASI MUTASI KAS/BANK, RETUR POS & SNAPSHOT TUTUP BUKU
-// =========================================================================
-async function terapkanRekonsiliasiDanTutupBuku() {
-  var d = window.lastStandarKeuReport;
-  if (!d) return;
-
-  var bulan = d.bulan;
-  var unitFilter = d.unitFilter;
-  var start = bulan + '-01';
-  var parts = bulan.split('-');
-  var lastDay = new Date(Number(parts[0]), Number(parts[1]), 0).getDate();
-  var end = `${bulan}-${String(lastDay).padStart(2, '0')}`;
-
-  try {
-    const [resKb, resClosing, resReturPos] = await Promise.all([
-      supaClient.from('keuangan_mutasi_kas_bank').select('*').gte('tanggal', start).lte('tanggal', end).order('tanggal', { ascending: false }),
-      supaClient.from('keuangan_tutup_buku').select('*').eq('periode', bulan).maybeSingle(),
-      supaClient.from('pos_retur').select('*').gte('tanggal', start).lte('tanggal', end)
-    ]);
-
-    var matchUnit = (uVal) => {
-      if (unitFilter === 'ALL') return true;
-      var uStr = String(uVal || '').trim().toLowerCase();
-      return uStr === unitFilter.toLowerCase() || uStr === 'all';
-    };
-
-    window.cachedMutasiKasBank = (resKb.data || []).filter(x => matchUnit(x.unit_toko));
-    window.cachedClosingSnapshot = resClosing.data || null;
-
-    // Jika buku bulan ini sudah DITUTUP dan sedang melihat Konsolidasi, gunakan angka Snapshot Permanen
-    if (window.cachedClosingSnapshot && window.cachedClosingSnapshot.status === 'CLOSED' && unitFilter === 'ALL') {
-      var snap = window.cachedClosingSnapshot.snapshot_data;
-      if (snap && snap.bulan === bulan) {
-        window.lastStandarKeuReport = {
-          ...d,
-          ...snap,
-          isClosedSnapshot: true
-        };
-        renderClosingBanner(true, window.cachedClosingSnapshot);
-        if (typeof renderStandarKeuKpi === 'function') renderStandarKeuKpi();
-        if (window.activeStandarKeuView === 'kasbank') renderBukuKasBankView();
-        else if (typeof renderStandarKeuView === 'function') renderStandarKeuView();
-        return;
-      }
-    }
-
-    // Hitung dampak Mutasi Kas <-> Bank & Pelunasan Tempo terhadap saldo akhir bulan berjalan
-    var deltaKas = 0;
-    var deltaBank = 0;
-    var deltaModal = 0;
-
-    window.cachedMutasiKasBank.forEach(m => {
-      var nom = Number(m.nominal) || 0;
-      switch (m.jenis_mutasi) {
-        case 'SETOR_BANK':
-          deltaKas -= nom;
-          deltaBank += nom;
-          break;
-        case 'TARIK_BANK':
-          deltaBank -= nom;
-          deltaKas += nom;
-          break;
-        case 'BAYAR_TEMPO_BANK':
-          deltaBank -= nom;
-          break;
-        case 'BAYAR_TEMPO_KAS':
-          deltaKas -= nom;
-          break;
-        case 'KOREKSI_BIAYA_BANK':
-          deltaKas += nom;
-          deltaBank -= nom;
-          break;
-        case 'MODAL_MASUK_BANK':
-          deltaBank += nom;
-          deltaModal += nom;
-          break;
-        case 'SETOR_YAYASAN_BANK':
-          deltaBank -= nom;
-          deltaModal -= nom;
-          break;
-      }
-    });
-
-    // Hitung dampak Retur Penjualan POS (mengurangi Penjualan Bersih & HPP)
-    var returPosFiltered = (resReturPos.data || []).filter(r =>
-      unitFilter === 'ALL' || String(r.unit_toko || '').toLowerCase() === unitFilter.toLowerCase()
-    );
-    var totalReturPosOmzet = returPosFiltered.reduce((s, r) => s + (Number(r.total_refund) || 0), 0);
-    var totalReturPosHpp = returPosFiltered.reduce((s, r) => s + (Number(r.total_hpp_retur) || 0), 0);
-    var totalReturPosTunai = returPosFiltered
-      .filter(r => String(r.metode_refund || 'Tunai').toLowerCase().includes('tunai'))
-      .reduce((s, r) => s + (Number(r.total_refund) || 0), 0);
-
-    d.penjualanBersih = Math.max(0, d.penjualanBersih - totalReturPosOmzet);
-    d.penjualanTunai = Math.max(0, d.penjualanTunai - totalReturPosTunai);
-    d.totalHpp = Math.max(0, d.totalHpp - totalReturPosHpp);
-    d.labaKotor = d.penjualanBersih - d.totalHpp;
-    d.labaBersih = d.labaKotor - d.totalSeluruhBebanOps + d.penyesuaianPersediaanNet + d.selisihKasShift;
-
-    d.kasTunaiAkhir = d.kasTunaiAkhir + deltaKas - totalReturPosTunai;
-    d.saldoBankAkhir = d.saldoBankAkhir + deltaBank;
-    d.modalYayasan = d.modalYayasan + deltaModal;
-    d.totalAset = d.kasTunaiAkhir + d.saldoBankAkhir + d.persediaanAkhirTotal + d.totalPiutangKaryawanAktif + d.nilaiAsetTetap;
-    d.penyesuaianEkuitas = d.totalAset - d.totalHutangDagang - (d.modalYayasan + d.labaDitahan + d.labaBersih);
-    d.totalEkuitas = d.modalYayasan + d.labaDitahan + d.labaBersih + d.penyesuaianEkuitas;
-    d.isClosedSnapshot = false;
-
-    renderClosingBanner(false, window.cachedClosingSnapshot);
-    if (typeof renderStandarKeuKpi === 'function') renderStandarKeuKpi();
-    if (window.activeStandarKeuView === 'kasbank') renderBukuKasBankView();
-    else if (typeof renderStandarKeuView === 'function') renderStandarKeuView();
-  } catch (err) {
-    console.warn('Rekonsiliasi kas/bank:', err.message);
-  }
-}
-
-function renderClosingBanner(isClosed, snapRow) {
-  var banner = document.getElementById('stdKeuClosingBanner');
-  var d = window.lastStandarKeuReport;
-  if (!banner || !d) return;
-
-  if (isClosed && snapRow) {
-    var tglTutup = snapRow.closed_at ? new Date(snapRow.closed_at).toLocaleDateString('id-ID') : '-';
-    banner.className = 'p-3 rounded-2xl border bg-emerald-50 border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs';
-    banner.innerHTML = `
-      <div class="flex items-center gap-2 text-emerald-950 font-bold">
-        <span class="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-black">🔒 BUKU DITUTUP</span>
-        <span>Periode <b>${d.bulan}</b> terkunci pada <b>${tglTutup}</b> oleh <b>${snapRow.closed_by || 'Admin'}</b> (Menampilkan angka Snapshot Persediaan & Neraca permanen).</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="bukaKunciTutupBuku('${d.bulan}')" class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 rounded-xl font-black text-[11px]">
-          <i class="fa-solid fa-lock-open"></i> Buka Kunci (Revisi)
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" onclick="bukaTutupBukuDariDashboard()" id="btnZDashTutupBuku"
+          class="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg font-black flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-lock"></i> <span>Tutup Buku</span>
+        </button>
+        <button type="button" onclick="if(typeof exportExcelStandarRitel==='function') exportExcelStandarRitel();"
+          class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-black flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-file-excel"></i> <span>Excel</span>
         </button>
       </div>
-    `;
-  } else {
-    banner.className = 'p-3 rounded-2xl border bg-amber-50/70 border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs';
-    banner.innerHTML = `
-      <div class="flex items-center gap-2 text-amber-950 font-semibold">
-        <span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black">🔓 PERIODE AKTIF</span>
-        <span>Menampilkan data berjalan <b>${d.bulan}</b>. Lakukan <b>Tutup Buku</b> di akhir bulan untuk mengunci nilai persediaan & meneruskan saldo ke bulan berikutnya.</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="bukaModalKasBank()" class="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-black text-[11px]">
-          + Mutasi Kas/Bank & Bayar Hutang
+    </div>
+
+    <!-- TOOLBAR FILTER SIMPEL -->
+    <div class="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="month" id="zDashBulan" onchange="loadSimpleZahirDashboard()"
+          class="px-3 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-800">
+        <select id="zDashUnit" onchange="loadSimpleZahirDashboard()"
+          class="px-3 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-800">
+          <option value="ALL">Semua Unit (Konsolidasi)</option>
+          <option value="Banin">Toko IM Banin</option>
+          <option value="Banat">Toko IM Banat</option>
+          <option value="Kantin Daycare">Kantin Daycare</option>
+          <option value="Gudang Pusat">Gudang Pusat (DC)</option>
+        </select>
+        <button type="button" onclick="loadSimpleZahirDashboard()"
+          class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl font-bold text-slate-700 flex items-center gap-1">
+          <i class="fa-solid fa-rotate text-[#0d5c8a]"></i> <span>Update</span>
         </button>
-        <button type="button" onclick="eksekusiTutupBukuBulanan()" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-black text-[11px]">
-          🔒 Tutup Buku ${d.bulan}
-        </button>
       </div>
-    `;
-  }
-}
+      <div id="zDashStatusBadge" class="text-[11px] font-bold text-slate-500"></div>
+    </div>
 
-function renderBukuKasBankView() {
-  var d = window.lastStandarKeuReport;
-  var area = document.getElementById('stdKeuContentArea');
-  if (!d || !area) return;
-
-  var labelJenis = {
-    SETOR_BANK: 'Setor Tunai ke Bank',
-    TARIK_BANK: 'Tarik Tunai dari Bank',
-    BAYAR_TEMPO_BANK: 'Pelunasan Tempo (Bank)',
-    BAYAR_TEMPO_KAS: 'Pelunasan Tempo (Kas Tunai)',
-    KOREKSI_BIAYA_BANK: 'Reklasifikasi Biaya via Bank',
-    MODAL_MASUK_BANK: 'Suntikan Modal Yayasan (Bank)',
-    SETOR_YAYASAN_BANK: 'Setoran Laba ke Yayasan (Bank)'
-  };
-
-  var rows = window.cachedMutasiKasBank.length === 0
-    ? '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada catatan mutasi Kas/Bank pada periode ini. Klik <b>+ Mutasi Kas/Bank & Bayar Hutang</b> untuk mencatat setoran bank atau pelunasan supplier.</td></tr>'
-    : window.cachedMutasiKasBank.map(m => `
-      <tr class="hover:bg-slate-50">
-        <td class="py-2.5 px-3 font-mono">${m.tanggal}</td>
-        <td class="py-2.5 px-3 font-black text-slate-800">${labelJenis[m.jenis_mutasi] || m.jenis_mutasi}</td>
-        <td class="py-2.5 px-3">${m.unit_toko === 'ALL' ? 'Pusat' : m.unit_toko}</td>
-        <td class="py-2.5 px-3">${m.no_faktur_ref ? `<span class="px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-mono text-[10px] font-bold mr-1">${m.no_faktur_ref}</span>` : ''}${m.keterangan || '-'}</td>
-        <td class="py-2.5 px-3 text-right font-mono font-black text-teal-800">${fmtRpKeu(m.nominal)}</td>
-        <td class="py-2.5 px-3 text-center">
-          <button type="button" onclick="hapusMutasiKasBank('${m.id}')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
-        </td>
-      </tr>
-    `).join('');
-
-  area.innerHTML = `
-    <div class="space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
-          <div class="text-[10px] font-bold uppercase text-emerald-700">Saldo Akhir Kas Tunai (1-1100)</div>
-          <div class="text-lg font-black font-mono text-emerald-950 mt-0.5">${fmtRpKeu(d.kasTunaiAkhir)}</div>
-        </div>
-        <div class="p-3.5 rounded-2xl bg-blue-50 border border-blue-200">
-          <div class="text-[10px] font-bold uppercase text-blue-700">Saldo Akhir Rekening Bank (1-1200)</div>
-          <div class="text-lg font-black font-mono text-blue-950 mt-0.5">${fmtRpKeu(d.saldoBankAkhir)}</div>
-        </div>
-        <div class="p-3.5 rounded-2xl bg-slate-900 text-white flex items-center justify-between">
-          <div>
-            <div class="text-[10px] font-bold uppercase text-slate-400">Total Likuiditas Kas & Bank</div>
-            <div class="text-lg font-black font-mono mt-0.5">${fmtRpKeu(d.kasTunaiAkhir + d.saldoBankAkhir)}</div>
+    <!-- GRID UTAMA ALA ZAHIR: GRAFIK KIRI (4) + GRAFIK TENGAH (6) + 5 TOMBOL KOTAK KANAN (2) -->
+    <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50/40">
+      
+      <!-- KOLOM KIRI: GRAFIK LABA RUGI (PENDAPATAN vs PENGELUARAN vs KEUNTUNGAN) -->
+      <div class="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between shadow-2xs">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span id="zChart1Title" class="text-xs font-bold text-amber-700">Laba Rugi (Grafik)</span>
+            <span class="text-[10px] text-slate-400">Dalam Rupiah</span>
           </div>
-          <button type="button" onclick="bukaModalKasBank()" class="px-3 py-2 bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-xl font-black text-xs">
-            + Catat Mutasi
-          </button>
+          <div class="h-72 sm:h-80 w-full relative">
+            <canvas id="zSimpleChartLR"></canvas>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-3 gap-1 text-center text-[10px]">
+          <div class="bg-blue-50 p-1.5 rounded-lg">
+            <span class="text-slate-500 block">Pendapatan</span>
+            <b id="zSumPendapatan" class="text-blue-800 font-mono">Rp 0</b>
+          </div>
+          <div class="bg-amber-50 p-1.5 rounded-lg">
+            <span class="text-slate-500 block">Pengeluaran</span>
+            <b id="zSumPengeluaran" class="text-amber-800 font-mono">Rp 0</b>
+          </div>
+          <div class="bg-rose-50 p-1.5 rounded-lg">
+            <span class="text-slate-500 block">Keuntungan</span>
+            <b id="zSumKeuntungan" class="text-rose-800 font-mono">Rp 0</b>
+          </div>
         </div>
       </div>
 
-      <table class="w-full text-left text-xs border rounded-2xl overflow-hidden min-w-[680px]">
-        <thead class="bg-teal-950 text-white text-[10px] uppercase">
-          <tr>
-            <th class="py-2.5 px-3">Tanggal</th>
-            <th class="py-2.5 px-3">Jenis Mutasi</th>
-            <th class="py-2.5 px-3">Unit</th>
-            <th class="py-2.5 px-3">Referensi Faktur & Keterangan</th>
-            <th class="py-2.5 px-3 text-right">Nominal</th>
-            <th class="py-2.5 px-3 text-center">Hapus</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">${rows}</tbody>
-      </table>
+      <!-- KOLOM TENGAH: 2 GRAFIK BERTUMPUK (KATEGORI & TREN 12 BULAN) -->
+      <div class="lg:col-span-6 flex flex-col gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between mb-1">
+            <span id="zChart2Title" class="text-xs font-bold text-amber-700">Pendapatan Usaha per Kategori</span>
+            <button type="button" onclick="openZahirTileModal('kategori')" class="text-[10px] font-bold text-[#0d5c8a] hover:underline">Lihat Rincian →</button>
+          </div>
+          <div class="h-44 w-full relative">
+            <canvas id="zSimpleChartKategori"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between mb-1">
+            <span id="zChart3Title" class="text-xs font-bold text-amber-700">Pendapatan 12 Bulan (Jan - Des)</span>
+            <span class="text-[10px] text-slate-400">Realisasi Bulanan</span>
+          </div>
+          <div class="h-44 w-full relative">
+            <canvas id="zSimpleChart12Bulan"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- KOLOM KANAN: 5 KOTAK IKON BESAR ALA ZAHIR -->
+      <div class="lg:col-span-2 grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-1 gap-2.5">
+        <button type="button" onclick="openZahirTileModal('pnl')"
+          class="bg-[#0277bd] hover:bg-[#01579b] text-white rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 min-h-[82px]">
+          <i class="fa-solid fa-file-invoice-dollar text-2xl"></i>
+          <span class="text-xs font-black tracking-wide">Laba Rugi</span>
+        </button>
+
+        <button type="button" onclick="openZahirTileModal('neraca')"
+          class="bg-[#d97706] hover:bg-[#b45309] text-white rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 min-h-[82px]">
+          <i class="fa-solid fa-landmark text-2xl"></i>
+          <span class="text-xs font-black tracking-wide">Neraca</span>
+        </button>
+
+        <button type="button" onclick="openZahirTileModal('bank')"
+          class="bg-[#15803d] hover:bg-[#166534] text-white rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 min-h-[82px]">
+          <i class="fa-solid fa-building-columns text-2xl"></i>
+          <span class="text-xs font-black tracking-wide">Saldo Bank</span>
+        </button>
+
+        <button type="button" onclick="openZahirTileModal('rasio')"
+          class="bg-[#0f766e] hover:bg-[#115e59] text-white rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 min-h-[82px]">
+          <i class="fa-solid fa-chart-line text-2xl"></i>
+          <span class="text-xs font-black tracking-wide">Analisa Rasio</span>
+        </button>
+
+        <button type="button" onclick="openZahirTileModal('bep')"
+          class="col-span-2 sm:col-span-1 bg-[#78350f] hover:bg-[#451a03] text-white rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 min-h-[82px]">
+          <i class="fa-solid fa-scale-balanced text-2xl"></i>
+          <span class="text-xs font-black tracking-wide">Break Even</span>
+        </button>
+      </div>
     </div>
   `;
-}
 
-// =========================================================================
-// 3. MODAL MUTASI KAS/BANK & PELUNASAN HUTANG TEMPO
-// =========================================================================
-async function bukaModalKasBank() {
-  document.getElementById('kbTanggal').value = new Date().toISOString().split('T')[0];
-  document.getElementById('kbNominal').value = '';
-  document.getElementById('kbKeterangan').value = '';
-  document.getElementById('kbJenisMutasi').value = 'SETOR_BANK';
-  onJenisMutasiKasBankChange();
-
-  var modal = document.getElementById('stdKeuKasBankModal');
-  if (modal) modal.style.display = 'flex';
-
-  // Muat daftar faktur tempo yang masih belum lunas
-  const { data } = await supaClient
-    .from('pembelian_faktur')
-    .select('id, no_faktur, supplier, unit_toko, total_nominal, jatuh_tempo')
-    .eq('status_bayar', 'Tempo')
-    .gt('total_nominal', 0)
-    .order('jatuh_tempo', { ascending: true });
-
-  window._kbTempoList = data || [];
-  var sel = document.getElementById('kbFakturSelect');
-  if (sel) {
-    sel.innerHTML = '<option value="">-- Pilih Faktur Tempo yang Dilunasi --</option>' +
-      window._kbTempoList.map(f => `<option value="${f.id}">${f.no_faktur} • ${f.supplier} (${f.unit_toko}) — Tagihan: Rp ${Number(f.total_nominal).toLocaleString('id-ID')}</option>`).join('');
-  }
-}
-
-function onJenisMutasiKasBankChange() {
-  var jenis = document.getElementById('kbJenisMutasi')?.value || '';
-  var wrapFk = document.getElementById('kbWrapFakturTempo');
-  if (wrapFk) {
-    wrapFk.style.display = (jenis === 'BAYAR_TEMPO_BANK' || jenis === 'BAYAR_TEMPO_KAS') ? 'block' : 'none';
-  }
-}
-
-function onSelectFakturKasBank() {
-  var fId = document.getElementById('kbFakturSelect')?.value;
-  var fk = (window._kbTempoList || []).find(x => x.id === fId);
-  if (fk) {
-    document.getElementById('kbNominal').value = Number(fk.total_nominal) || 0;
-    document.getElementById('kbUnitToko').value = fk.unit_toko || 'ALL';
-    document.getElementById('kbKeterangan').value = `Pelunasan faktur ${fk.no_faktur} (${fk.supplier})`;
-  }
-}
-
-async function simpanMutasiKasBank(e) {
-  e.preventDefault();
-  var jenis = document.getElementById('kbJenisMutasi').value;
-  var nominal = Number(document.getElementById('kbNominal').value) || 0;
-  var fakturId = null;
-  var noFakturRef = '';
-
-  if (jenis === 'BAYAR_TEMPO_BANK' || jenis === 'BAYAR_TEMPO_KAS') {
-    fakturId = document.getElementById('kbFakturSelect').value;
-    if (!fakturId) return showToast('Pilih faktur Tempo yang akan dilunasi!', 'error');
-    var fk = (window._kbTempoList || []).find(x => x.id === fakturId);
-    if (fk) {
-      noFakturRef = fk.no_faktur;
-      var sisa = Math.max(0, (Number(fk.total_nominal) || 0) - nominal);
-      var updatePayload = sisa === 0
-        ? { status_bayar: 'Lunas' }
-        : { total_nominal: sisa, status_bayar: 'Tempo' };
-      const { error: errFk } = await supaClient.from('pembelian_faktur').update(updatePayload).eq('id', fakturId);
-      if (errFk) return showToast('Gagal memperbarui status faktur: ' + errFk.message, 'error');
-    }
+  // Sisipkan tepat sebelum #keuSubTabSetoran
+  var setoranPane = document.getElementById('keuSubTabSetoran');
+  if (setoranPane && setoranPane.parentElement) {
+    setoranPane.parentElement.insertBefore(dashPane, setoranPane);
+  } else {
+    section.appendChild(dashPane);
   }
 
-  var payload = {
-    tanggal: document.getElementById('kbTanggal').value,
-    unit_toko: document.getElementById('kbUnitToko').value,
-    jenis_mutasi: jenis,
-    nominal: nominal,
-    faktur_id: fakturId,
-    no_faktur_ref: noFakturRef,
-    keterangan: document.getElementById('kbKeterangan').value.trim(),
-    petugas: currentUser ? currentUser.nama : 'Keuangan'
-  };
-
-  showLoading('Menyimpan mutasi kas/bank...');
-  const { error } = await supaClient.from('keuangan_mutasi_kas_bank').insert([payload]);
-  hideLoading();
-
-  if (error) return showToast('Gagal menyimpan mutasi: ' + error.message, 'error');
-  document.getElementById('stdKeuKasBankModal').style.display = 'none';
-  showToast('Mutasi Kas/Bank berhasil dicatat!', 'success');
-  loadStandarLaporanKeuangan();
-}
-
-async function hapusMutasiKasBank(id) {
-  if (!confirm('Hapus catatan mutasi Kas/Bank ini?')) return;
-  const { error } = await supaClient.from('keuangan_mutasi_kas_bank').delete().eq('id', id);
-  if (error) return showToast('Gagal menghapus: ' + error.message, 'error');
-  loadStandarLaporanKeuangan();
-}
-
-// =========================================================================
-// 4. TUTUP BUKU BULANAN (MONTHLY CLOSING SNAPSHOT)
-// =========================================================================
-async function eksekusiTutupBukuBulanan() {
-  var d = window.lastStandarKeuReport;
-  if (!d) return;
-  if (d.unitFilter !== 'ALL') {
-    return showToast('Pilih "Konsolidasi Semua Unit" terlebih dahulu untuk melakukan Tutup Buku Bulanan.', 'error');
+  // Tambahkan tombol cepat Piutang Karyawan & Mutasi Kas/Bank di Tab 3 (Biaya & Kas) agar mudah diakses
+  var biayaPane = document.getElementById('keuSubTabBiaya');
+  if (biayaPane && !document.getElementById('keuQuickKasToolbar')) {
+    var qBar = document.createElement('div');
+    qBar.id = 'keuQuickKasToolbar';
+    qBar.className = 'bg-slate-900 text-white p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs';
+    qBar.innerHTML = `
+      <span class="font-bold text-slate-200"><i class="fa-solid fa-bolt text-amber-400 mr-1"></i> Pencatatan Kas & Karyawan:</span>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="if(typeof bukaModalKasBank==='function') bukaModalKasBank();" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 rounded-xl font-black">+ Setor Bank / Bayar Hutang Tempo</button>
+        <button type="button" onclick="if(typeof bukaModalPiutangKaryawan==='function') bukaModalPiutangKaryawan();" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-black">+ Kasbon / Piutang Karyawan</button>
+        <button type="button" onclick="if(typeof bukaModalSaldoAwalKeu==='function') bukaModalSaldoAwalKeu();" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-black">Atur Saldo Awal</button>
+      </div>
+    `;
+    biayaPane.prepend(qBar);
   }
 
-  var msg = `Tutup Buku Periode ${d.bulan}?\n\n` +
-    `• Persediaan Akhir Terkunci: ${fmtRpKeu(d.persediaanAkhirTotal)}\n` +
-    `• Kas Tunai Akhir: ${fmtRpKeu(d.kasTunaiAkhir)}\n` +
-    `• Saldo Bank Akhir: ${fmtRpKeu(d.saldoBankAkhir)}\n` +
-    `• Laba Bersih Bulan Ini: ${fmtRpKeu(d.labaBersih)}\n\n` +
-    `Angka Neraca & Persediaan bulan ${d.bulan} akan dikunci permanen dan saldo akhir otomatis diteruskan sebagai Saldo Awal bulan berikutnya.`;
-
-  if (!confirm(msg)) return;
-
-  showLoading('Mengunci laporan & meneruskan saldo ke bulan berikutnya...');
-  try {
-    var cleanSnapshot = JSON.parse(JSON.stringify(d));
-    const { error } = await supaClient.from('keuangan_tutup_buku').upsert({
-      periode: d.bulan,
-      status: 'CLOSED',
-      snapshot_data: cleanSnapshot,
-      closed_by: currentUser ? currentUser.nama : 'Admin',
-      closed_at: new Date().toISOString()
-    }, { onConflict: 'periode' });
-
-    if (error) throw error;
-
-    // Hitung periode bulan berikutnya (YYYY-MM) dan teruskan saldo awal otomatis
-    var [y, m] = d.bulan.split('-').map(Number);
-    var nextDate = new Date(y, m, 1); // bulan m di JS adalah bulan berikutnya (0-indexed)
-    var nextBulan = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
-
-    await supaClient.from('keuangan_saldo_awal').upsert({
-      periode: nextBulan,
-      kas_tunai: Math.max(0, Math.round(d.kasTunaiAkhir)),
-      saldo_bank: Math.max(0, Math.round(d.saldoBankAkhir)),
-      modal_yayasan: Math.max(0, Math.round(d.modalYayasan)),
-      laba_ditahan: Math.round((Number(d.labaDitahan) || 0) + (Number(d.labaBersih) || 0)),
-      catatan: `Saldo pindahan otomatis dari Tutup Buku ${d.bulan}`,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'periode' });
-
-    hideLoading();
-    showToast(`Tutup Buku ${d.bulan} selesai! Saldo awal ${nextBulan} otomatis terisi.`, 'success');
-    loadStandarLaporanKeuangan();
-  } catch (err) {
-    hideLoading();
-    showToast('Gagal tutup buku: ' + err.message, 'error');
-  }
-}
-
-async function bukaKunciTutupBuku(bulan) {
-  if (!confirm(`Buka kunci Tutup Buku periode ${bulan} untuk melakukan revisi data?`)) return;
-  showLoading('Membuka kunci periode...');
-  const { error } = await supaClient.from('keuangan_tutup_buku').delete().eq('periode', bulan);
-  hideLoading();
-  if (error) return showToast('Gagal membuka kunci: ' + error.message, 'error');
-  showToast(`Kunci periode ${bulan} dibuka.`, 'info');
-  loadStandarLaporanKeuangan();
-}
-
-// =========================================================================
-// 5. RETUR PENJUALAN / BATAL STRUK KASIR POS
-// =========================================================================
-function injectTombolReturPOS() {
-  var btnRiwayatShift = document.querySelector('#tab-pos-kasir button[onclick*="bukaRiwayatShiftPOS"]');
-  if (btnRiwayatShift && btnRiwayatShift.parentElement && !document.getElementById('btnPosReturStruk')) {
-    var btnRetur = document.createElement('button');
-    btnRetur.type = 'button';
-    btnRetur.id = 'btnPosReturStruk';
-    btnRetur.className = 'px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition';
-    btnRetur.innerHTML = '<i class="fa-solid fa-rotate-left"></i> <span>Retur / Batal Struk</span>';
-    btnRetur.onclick = bukaModalReturPOS;
-    btnRiwayatShift.parentElement.insertBefore(btnRetur, btnRiwayatShift);
-  }
-
-  if (!document.getElementById('posReturModal')) {
+  // Modal Popup Detail untuk 5 Kotak Menu Kanan
+  if (!document.getElementById('zahirTileDetailModal')) {
     var modal = document.createElement('div');
-    modal.id = 'posReturModal';
+    modal.id = 'zahirTileDetailModal';
     modal.style.display = 'none';
-    modal.className = 'fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-[85] items-center justify-center p-4';
+    modal.className = 'fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-[90] items-center justify-center p-3 sm:p-5';
     modal.innerHTML = `
-      <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-        <div class="px-5 py-4 bg-rose-900 text-white flex items-center justify-between shrink-0">
+      <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-300 overflow-hidden flex flex-col">
+        <div id="zahirTileModalHeader" class="px-5 py-3.5 bg-[#0d5c8a] text-white flex items-center justify-between shrink-0">
           <div>
-            <h3 class="font-black text-sm">Retur Penjualan / Pembatalan Struk Kasir</h3>
-            <p class="text-[11px] text-rose-200">Stok barang otomatis kembali ke rak & omzet penjualan dikoreksi.</p>
+            <h3 id="zahirTileModalTitle" class="font-black text-sm sm:text-base">Detail Laporan</h3>
+            <p id="zahirTileModalSub" class="text-[11px] text-sky-100">Islam Mart</p>
           </div>
-          <button type="button" onclick="document.getElementById('posReturModal').style.display='none'" class="w-8 h-8 rounded-full bg-white/15 font-black">✕</button>
-        </div>
-        <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs flex-1">
-          <div class="flex gap-2">
-            <input type="text" id="posReturCariInput" onkeydown="if(event.key==='Enter'){event.preventDefault();cariTransaksiPosUntukRetur();}"
-              placeholder="Ketik nomor struk atau nama pembeli (kosongkan lalu klik Cari untuk 15 transaksi terakhir)..."
-              class="flex-1 p-2.5 bg-slate-50 border rounded-xl font-bold outline-none focus:border-rose-500">
-            <button type="button" onclick="cariTransaksiPosUntukRetur()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl font-black">Cari Struk</button>
-          </div>
-
-          <div id="posReturListStruk" class="border rounded-2xl divide-y max-h-44 overflow-y-auto bg-slate-50"></div>
-
-          <div id="posReturDetailWrap" style="display:none;" class="space-y-3 border-t pt-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 bg-rose-50 p-3 rounded-2xl border border-rose-200">
-              <div id="posReturSelectedInfo" class="font-bold text-rose-950"></div>
-              <select id="posReturMetodeRefund" class="p-2 bg-white border border-rose-300 rounded-xl font-black text-rose-900">
-                <option value="Tunai">Kembalikan Uang Tunai (Laci)</option>
-                <option value="Tukar Barang">Tukar Barang / Tanpa Uang Keluar</option>
-              </select>
-            </div>
-
-            <div class="overflow-x-auto border rounded-2xl">
-              <table class="w-full text-left">
-                <thead class="bg-slate-100 text-[10px] uppercase">
-                  <tr>
-                    <th class="p-2">Nama Barang</th>
-                    <th class="p-2 text-center">Qty Beli</th>
-                    <th class="p-2 text-center">Qty Retur</th>
-                    <th class="p-2 text-right">Harga</th>
-                    <th class="p-2 text-right">Refund</th>
-                  </tr>
-                </thead>
-                <tbody id="posReturItemsBody" class="divide-y"></tbody>
-              </table>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-              <input type="text" id="posReturAlasan" placeholder="Alasan retur (Contoh: Salah ambil ukuran / barang ditukar) *"
-                class="p-2.5 bg-slate-50 border rounded-xl font-semibold">
-              <div class="text-right font-black text-sm text-rose-700">
-                Total Refund: <span id="posReturTotalDisplay" class="font-mono">Rp 0</span>
-              </div>
-            </div>
-
-            <div class="flex justify-end">
-              <button type="button" onclick="prosesSimpanReturPOS()" class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black shadow-xs">
-                ✔ Konfirmasi Retur & Kembalikan Stok
-              </button>
-            </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="if(typeof cetakPaketKeuanganRitelA4==='function') cetakPaketKeuanganRitelA4();"
+              class="px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-black flex items-center gap-1">
+              <i class="fa-solid fa-print"></i> Cetak A4
+            </button>
+            <button type="button" onclick="document.getElementById('zahirTileDetailModal').style.display='none'"
+              class="w-8 h-8 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-black">✕</button>
           </div>
         </div>
+        <div id="zahirTileModalBody" class="p-4 sm:p-6 overflow-y-auto flex-1 text-xs space-y-4"></div>
       </div>
     `;
     document.body.appendChild(modal);
   }
+
+  // Sambungkan switchKeuSubTab agar default membuka Dashboard Zahir
+  var origSwitchKeu = window.switchKeuSubTab;
+  if (typeof origSwitchKeu === 'function' && !origSwitchKeu._simpleZahirWrapped) {
+    window.switchKeuSubTab = function (sub) {
+      var pDash = document.getElementById('keuSubTabZahirDash');
+      var bDash = document.getElementById('btnKeuSubZahirDash');
+      var inactiveCls = 'py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-50';
+
+      if (pDash) pDash.style.display = 'none';
+      if (bDash) bDash.className = inactiveCls;
+
+      // Jika user membuka Keuangan pertama kali (default 'setoran' dari app.js) atau klik 'zahirdash'
+      if (sub === 'zahirdash') {
+        ['keuSubTabSetoran', 'keuSubTabBiaya', 'keuSubTabLaba', 'keuSubTabStandar', 'keuSubTabZahir'].forEach(id => {
+          var el = document.getElementById(id);
+          if (el) el.style.display = 'none';
+        });
+        ['btnKeuSubSetoran', 'btnKeuSubBiaya'].forEach(id => {
+          var btn = document.getElementById(id);
+          if (btn) btn.className = inactiveCls;
+        });
+
+        if (pDash) pDash.style.display = 'block';
+        if (bDash) bDash.className = 'py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black transition flex items-center justify-center gap-1.5 bg-[#0d5c8a] text-white shadow-sm';
+        loadSimpleZahirDashboard();
+        return;
+      }
+
+      origSwitchKeu.apply(this, arguments);
+    };
+    window.switchKeuSubTab._simpleZahirWrapped = true;
+  }
+
+  // Otomatis arahkan menu Keuangan ke Dashboard Zahir saat dibuka dari navigasi utama
+  var origSwitchTab = window.switchTab;
+  if (typeof origSwitchTab === 'function' && !origSwitchTab._zahirDefaultWrapped) {
+    window.switchTab = function (tabName) {
+      origSwitchTab.apply(this, arguments);
+      if (tabName === 'keuangan-retail') {
+        setTimeout(() => switchKeuSubTab('zahirdash'), 60);
+      }
+    };
+    window.switchTab._zahirDefaultWrapped = true;
+  }
 }
 
-async function bukaModalReturPOS() {
-  var modal = document.getElementById('posReturModal');
-  if (modal) modal.style.display = 'flex';
-  document.getElementById('posReturDetailWrap').style.display = 'none';
-  await cariTransaksiPosUntukRetur();
+// =========================================================================
+// MUAT DATA & GAMBAR 3 GRAFIK ALA ZAHIR
+// =========================================================================
+async function loadSimpleZahirDashboard() {
+  var inpBln = document.getElementById('zDashBulan');
+  if (inpBln && !inpBln.value) inpBln.value = new Date().toISOString().slice(0, 7);
+  var bulan = inpBln?.value || new Date().toISOString().slice(0, 7);
+  var unit = document.getElementById('zDashUnit')?.value || 'ALL';
+
+  // Sinkronkan filter ke modul standar di belakang layar agar datanya menyatu
+  var stdBln = document.getElementById('stdKeuBulan');
+  var stdUnit = document.getElementById('stdKeuUnit');
+  if (stdBln) stdBln.value = bulan;
+  if (stdUnit) stdUnit.value = unit;
+
+  var [yr, mo] = bulan.split('-').map(Number);
+  var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var bulanLabel = `${monthNames[(mo - 1) % 12]} ${yr}`;
+
+  var hdrTitle = document.getElementById('zDashHeaderTitle');
+  if (hdrTitle) hdrTitle.innerText = `Laba Rugi - ${bulanLabel}`;
+  var c1Title = document.getElementById('zChart1Title');
+  if (c1Title) c1Title.innerText = `Laba Rugi (Grafik) - ${bulanLabel}`;
+  var c2Title = document.getElementById('zChart2Title');
+  if (c2Title) c2Title.innerText = `Pendapatan Usaha per Kategori - ${bulanLabel}`;
+  var c3Title = document.getElementById('zChart3Title');
+  if (c3Title) c3Title.innerText = `Pendapatan 12 Bulan - Tahun ${yr}`;
+
+  // Jalankan mesin hitung keuangan standar yang sudah ada
+  if (typeof loadStandarLaporanKeuangan === 'function') {
+    await loadStandarLaporanKeuangan();
+  }
+
+  var d = window.lastStandarKeuReport;
+  if (!d) return;
+  window.zahirSimpleData = d;
+
+  // Update badge tutup buku
+  var badgeEl = document.getElementById('zDashStatusBadge');
+  var btnClose = document.getElementById('btnZDashTutupBuku');
+  if (d.isClosedSnapshot) {
+    if (badgeEl) badgeEl.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black">🔒 BUKU DITUTUP (SNAPSHOT)</span>';
+    if (btnClose) btnClose.innerHTML = '<i class="fa-solid fa-lock-open"></i> <span>Buka Kunci</span>';
+  } else {
+    if (badgeEl) badgeEl.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-black">🔓 PERIODE AKTIF</span>';
+    if (btnClose) btnClose.innerHTML = `<i class="fa-solid fa-lock"></i> <span>Tutup Buku ${bulan}</span>`;
+  }
+
+  // Hitung 3 batang utama (Pendapatan, Pengeluaran = HPP + Biaya + Susut, Keuntungan = Laba Bersih)
+  var pendapatan = Math.max(0, Number(d.penjualanBersih) || 0);
+  var pengeluaran = Math.max(0, (Number(d.totalHpp) || 0) + (Number(d.totalSeluruhBebanOps) || 0) + Math.max(0, -(Number(d.penyesuaianPersediaanNet) || 0)));
+  var keuntungan = Number(d.labaBersih) || 0;
+
+  document.getElementById('zSumPendapatan').innerText = 'Rp ' + Math.round(pendapatan).toLocaleString('id-ID');
+  document.getElementById('zSumPengeluaran').innerText = 'Rp ' + Math.round(pengeluaran).toLocaleString('id-ID');
+  document.getElementById('zSumKeuntungan').innerText = (keuntungan < 0 ? '-Rp ' : 'Rp ') + Math.abs(Math.round(keuntungan)).toLocaleString('id-ID');
+
+  // Render Chart 1: Vertical Bar (Pendapatan, Pengeluaran, Keuntungan)
+  if (typeof Chart !== 'undefined') {
+    var ctx1 = document.getElementById('zSimpleChartLR')?.getContext('2d');
+    if (ctx1) {
+      if (window.zahirSimpleCharts.lr) window.zahirSimpleCharts.lr.destroy();
+      window.zahirSimpleCharts.lr = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: ['Pendapatan', 'Pengeluaran', 'Keuntungan'],
+          datasets: [{
+            data: [pendapatan, pengeluaran, Math.max(0, keuntungan)],
+            backgroundColor: ['#2563eb', '#d97706', '#be123c'],
+            borderRadius: 4,
+            barPercentage: 0.65
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { font: { size: 10 } } },
+            x: { ticks: { font: { size: 11, weight: 'bold' } } }
+          }
+        }
+      });
+    }
+
+    // Render Chart 2: Horizontal Bar (Pendapatan Usaha per Kategori)
+    var ctx2 = document.getElementById('zSimpleChartKategori')?.getContext('2d');
+    if (ctx2 && d.katStats) {
+      if (window.zahirSimpleCharts.kat) window.zahirSimpleCharts.kat.destroy();
+      var katEntries = Object.values(d.katStats)
+        .filter(x => x.omzet > 0 || ['Makanan', 'Minuman', 'ATK', 'Pembersih', 'Seragam dan Pakaian'].includes(x.kategori))
+        .sort((a, b) => a.omzet - b.omzet);
+
+      window.zahirSimpleCharts.kat = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels: katEntries.map(x => x.kategori),
+          datasets: [{
+            data: katEntries.map(x => x.omzet),
+            backgroundColor: ['#0284c7', '#d97706', '#be123c', '#16a34a', '#0f766e', '#7c3aed', '#991b1b'],
+            borderRadius: 3
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { beginAtZero: true, ticks: { font: { size: 9 } } },
+            y: { ticks: { font: { size: 10, weight: 'bold' } } }
+          }
+        }
+      });
+    }
+
+    // Render Chart 3: Tren 12 Bulan (Jan - Des Tahun Terpilih)
+    await renderChart12BulanZahir(yr, unit);
+  }
 }
 
-async function cariTransaksiPosUntukRetur() {
-  var q = (document.getElementById('posReturCariInput')?.value || '').trim().toLowerCase();
-  var box = document.getElementById('posReturListStruk');
-  if (!box) return;
+async function renderChart12BulanZahir(tahun, unitFilter) {
+  var ctx3 = document.getElementById('zSimpleChart12Bulan')?.getContext('2d');
+  if (!ctx3 || typeof Chart === 'undefined') return;
 
-  box.innerHTML = '<div class="p-4 text-center text-slate-400">Memuat riwayat struk POS...</div>';
-  var rows = await querySafeAll(['pos_transaksi', 'transaksi_pos']);
-  var filtered = rows
-    .sort((a, b) => String(b.created_at || b.tanggal || '').localeCompare(String(a.created_at || a.tanggal || '')))
-    .filter(r => {
-      if (!q) return true;
-      var noStruk = String(r.no_struk || r.kode_transaksi || r.id || '').toLowerCase();
-      var nama = String(r.nama_pelanggan || '').toLowerCase();
-      return noStruk.includes(q) || nama.includes(q);
-    })
-    .slice(0, 15);
+  var startYr = `${tahun}-01-01`;
+  var endYr = `${tahun}-12-31`;
+  var monthlyOmzet = new Array(12).fill(0);
 
-  window._posTrxReturCandidates = filtered;
-  if (filtered.length === 0) {
-    box.innerHTML = '<div class="p-4 text-center text-slate-400">Transaksi tidak ditemukan.</div>';
+  var matchU = (uVal) => unitFilter === 'ALL' || String(uVal || '').trim().toLowerCase() === unitFilter.toLowerCase();
+
+  try {
+    const [posRes, bazarRes] = await Promise.all([
+      supaClient.from('pos_transaksi').select('tanggal, total_belanja, total_nominal, unit_toko, im').gte('tanggal', startYr).lte('tanggal', endYr).limit(5000),
+      supaClient.from('bazar_transaksi').select('tanggal, total_nominal, jenis, im, unit_toko').gte('tanggal', startYr).lte('tanggal', endYr).limit(5000)
+    ]);
+
+    (posRes.data || []).filter(r => matchU(r.unit_toko || r.im)).forEach(r => {
+      var mIdx = parseInt(String(r.tanggal || '').slice(5, 7), 10) - 1;
+      if (mIdx >= 0 && mIdx < 12) monthlyOmzet[mIdx] += Number(r.total_belanja || r.total_nominal || 0);
+    });
+
+    (bazarRes.data || []).filter(r => String(r.jenis || '').toUpperCase() === 'PENJUALAN' && matchU(r.im || r.unit_toko)).forEach(r => {
+      var mIdx = parseInt(String(r.tanggal || '').slice(5, 7), 10) - 1;
+      if (mIdx >= 0 && mIdx < 12) monthlyOmzet[mIdx] += Number(r.total_nominal || 0);
+    });
+  } catch (e) { /* abaikan jika tabel kosong */ }
+
+  if (window.zahirSimpleCharts.trend12) window.zahirSimpleCharts.trend12.destroy();
+  window.zahirSimpleCharts.trend12 = new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'],
+      datasets: [{
+        label: 'Realisasi Omzet',
+        data: monthlyOmzet,
+        backgroundColor: '#2a9d8f',
+        borderRadius: 3
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { font: { size: 9 } } },
+        x: { ticks: { font: { size: 10, weight: 'bold' } } }
+      }
+    }
+  });
+}
+
+function bukaTutupBukuDariDashboard() {
+  var d = window.zahirSimpleData;
+  if (!d) return;
+  if (d.isClosedSnapshot && typeof bukaKunciTutupBuku === 'function') {
+    bukaKunciTutupBuku(d.bulan);
+  } else if (typeof eksekusiTutupBukuBulanan === 'function') {
+    eksekusiTutupBukuBulanan();
+  }
+}
+
+// =========================================================================
+// AKSI 5 TOMBOL KOTAK KANAN (LABA RUGI, NERACA, SALDO BANK, RASIO, BEP)
+// =========================================================================
+function openZahirTileModal(tileType) {
+  var d = window.zahirSimpleData || window.lastStandarKeuReport;
+  if (!d) return showToast('Data keuangan sedang dimuat, silakan tunggu sebentar.', 'info');
+
+  var modal = document.getElementById('zahirTileDetailModal');
+  var titleEl = document.getElementById('zahirTileModalTitle');
+  var subEl = document.getElementById('zahirTileModalSub');
+  var bodyEl = document.getElementById('zahirTileModalBody');
+  if (!modal || !bodyEl) return;
+
+  var unitText = d.unitFilter === 'ALL' ? 'Konsolidasi Semua Unit' : d.unitFilter;
+  subEl.innerText = `Periode: ${d.bulan} • Unit: ${unitText}`;
+
+  // Gunakan renderer bawaan keuangan_standar.js untuk Laba Rugi, Neraca, Kategori & Kas/Bank
+  if (tileType === 'pnl' || tileType === 'neraca' || tileType === 'kategori') {
+    var titles = { pnl: 'Laporan Laba Rugi Standar', neraca: 'Laporan Posisi Keuangan (Neraca)', kategori: 'Penjualan & Stok per Kategori' };
+    titleEl.innerText = titles[tileType];
+    window.activeStandarKeuView = tileType;
+    if (typeof renderStandarKeuView === 'function') renderStandarKeuView();
+    var stdContent = document.getElementById('stdKeuContentArea');
+    bodyEl.innerHTML = stdContent ? stdContent.innerHTML : '';
+    modal.style.display = 'flex';
     return;
   }
 
-  box.innerHTML = filtered.map((r, idx) => {
-    var noStruk = r.no_struk || r.kode_transaksi || String(r.id).slice(0, 8);
-    var total = Number(r.total_belanja || r.total_nominal || r.total || 0);
-    return `
-      <div onclick="pilihStrukUntukRetur(${idx})" class="p-2.5 hover:bg-rose-50 cursor-pointer flex items-center justify-between gap-2 bg-white">
-        <div>
-          <div class="font-black text-slate-800">${noStruk} • <span class="text-emerald-700">${r.unit_toko || r.im || '-'}</span></div>
-          <div class="text-[10px] text-slate-500">${r.tanggal || ''} • ${r.metode_bayar || 'Tunai'} • Pembeli: ${r.nama_pelanggan || 'Umum'}</div>
+  if (tileType === 'bank') {
+    titleEl.innerText = 'Saldo Kas Tunai, Rekening Bank & Hutang Supplier';
+    window.activeStandarKeuView = 'kasbank';
+    if (typeof renderBukuKasBankView === 'function') renderBukuKasBankView();
+    var kbContent = document.getElementById('stdKeuContentArea');
+    bodyEl.innerHTML = `
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button type="button" onclick="document.getElementById('zahirTileDetailModal').style.display='none'; if(typeof bukaModalKasBank==='function') bukaModalKasBank();"
+          class="px-3.5 py-2 bg-teal-700 text-white rounded-xl font-black">+ Catat Setor Bank / Bayar Hutang</button>
+        <button type="button" onclick="document.getElementById('zahirTileDetailModal').style.display='none'; if(typeof bukaModalSaldoAwalKeu==='function') bukaModalSaldoAwalKeu();"
+          class="px-3.5 py-2 bg-amber-100 text-amber-900 border border-amber-300 rounded-xl font-black">Atur Saldo Awal</button>
+      </div>
+      ${kbContent ? kbContent.innerHTML : ''}
+    `;
+    modal.style.display = 'flex';
+    return;
+  }
+
+  if (tileType === 'rasio') {
+    titleEl.innerText = 'Analisa Rasio Kesehatan Ritel';
+    var grossPct = d.penjualanBersih > 0 ? (d.labaKotor / d.penjualanBersih) * 100 : 0;
+    var opexPct = d.penjualanBersih > 0 ? (d.totalSeluruhBebanOps / d.penjualanBersih) * 100 : 0;
+    var netPct = d.penjualanBersih > 0 ? (d.labaBersih / d.penjualanBersih) * 100 : 0;
+    var shrinkVal = -(Number(d.penyesuaianPersediaanNet) || 0);
+    var shrinkPct = d.penjualanBersih > 0 ? (shrinkVal / d.penjualanBersih) * 100 : 0;
+
+    bodyEl.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+          <div class="text-[10px] font-bold uppercase text-blue-700">1. Gross Profit Margin (Margin Kotor)</div>
+          <div class="text-2xl font-black text-blue-950 mt-1">${grossPct.toFixed(2)}%</div>
+          <p class="text-[11px] text-slate-600 mt-1">Standar minimarket: <b>14% – 22%</b>. Mengukur selisih harga jual terhadap harga modal.</p>
         </div>
-        <div class="text-right">
-          <div class="font-mono font-black text-slate-900">Rp ${total.toLocaleString('id-ID')}</div>
-          <span class="text-[10px] font-bold text-rose-600">Pilih Retur →</span>
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+          <div class="text-[10px] font-bold uppercase text-amber-700">2. Rasio Beban Operasional & Gaji</div>
+          <div class="text-2xl font-black text-amber-950 mt-1">${opexPct.toFixed(2)}%</div>
+          <p class="text-[11px] text-slate-600 mt-1">Persentase gaji & biaya operasional toko dibanding total omzet bulan ini.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200">
+          <div class="text-[10px] font-bold uppercase text-rose-700">3. Shrinkage Ratio (Susut SO & Bad Stock)</div>
+          <div class="text-2xl font-black text-rose-900 mt-1">${shrinkPct.toFixed(2)}%</div>
+          <p class="text-[11px] text-slate-600 mt-1">Batas aman ritel modern: <b>maksimal 0,50%</b> dari omzet.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+          <div class="text-[10px] font-bold uppercase text-emerald-700">4. Net Profit Margin (Laba Bersih)</div>
+          <div class="text-2xl font-black text-emerald-950 mt-1">${netPct.toFixed(2)}%</div>
+          <p class="text-[11px] text-slate-600 mt-1">Keuntungan bersih akhir setelah dikurangi seluruh HPP, gaji, biaya, dan susut.</p>
         </div>
       </div>
     `;
-  }).join('');
-}
-
-function pilihStrukUntukRetur(idx) {
-  var trx = (window._posTrxReturCandidates || [])[idx];
-  if (!trx) return;
-  window.posReturSelectedTrx = trx;
-
-  var items = Array.isArray(trx.items) ? trx.items : [];
-  if (items.length === 0) {
-    return showToast('Struk lama ini tidak menyimpan rincian item sehingga tidak bisa diretur otomatis.', 'error');
+    modal.style.display = 'flex';
+    return;
   }
 
-  window.posReturItemsDraft = items.map(it => ({
-    barcode: it.barcode || '',
-    nama: it.nama || it.nama_barang || '-',
-    qty_beli: Number(it.qty) || 1,
-    qty_retur: 0,
-    harga_jual: Number(it.harga_jual || it.harga || 0),
-    harga_beli: Number(it.harga_beli || 0)
-  }));
+  if (tileType === 'bep') {
+    titleEl.innerText = 'Analisa Titik Impas (Break Even Point / BEP)';
+    var marginRasio = d.penjualanBersih > 0 ? (d.labaKotor / d.penjualanBersih) : 0.15; // fallback estimasi margin 15% jika omzet 0
+    var marginDigunakan = marginRasio > 0 ? marginRasio : 0.15;
+    var biayaTetap = Number(d.totalSeluruhBebanOps) || 0;
+    var omzetBepBulanan = marginDigunakan > 0 ? (biayaTetap / marginDigunakan) : 0;
+    var targetHarianBep = omzetBepBulanan / 30;
+    var selisihBep = d.penjualanBersih - omzetBepBulanan;
 
-  var noStruk = trx.no_struk || trx.kode_transaksi || String(trx.id).slice(0, 8);
-  document.getElementById('posReturSelectedInfo').innerText = `Struk: ${noStruk} (${trx.unit_toko || trx.im || 'Banin'})`;
-  document.getElementById('posReturDetailWrap').style.display = 'block';
-  renderDraftReturPOS();
-}
+    bodyEl.innerHTML = `
+      <div class="space-y-4">
+        <div class="p-4 rounded-2xl ${selisihBep >= 0 ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-amber-50 border-amber-300 text-amber-950'} border">
+          <div class="font-black text-sm">
+            ${selisihBep >= 0
+              ? `✔ SUDAH MELAMPAUI TITIK IMPAS (+${fmtRpKeu(selisihBep)} di atas BEP)`
+              : `⏳ BELUM MENCAPAI TITIK IMPAS (Kurang ${fmtRpKeu(Math.abs(selisihBep))} lagi untuk menutup biaya tetap)`}
+          </div>
+          <p class="text-[11px] mt-1">Perhitungan menggunakan Margin Kotor ${d.penjualanBersih > 0 ? 'aktual' : 'estimasi standar ritel'} sebesar <b>${(marginDigunakan * 100).toFixed(2)}%</b>.</p>
+        </div>
 
-function updateQtyDraftReturPOS(idx, val) {
-  var it = window.posReturItemsDraft[idx];
-  if (!it) return;
-  var n = parseInt(val, 10) || 0;
-  it.qty_retur = Math.max(0, Math.min(it.qty_beli, n));
-  renderDraftReturPOS();
-}
-
-function renderDraftReturPOS() {
-  var tb = document.getElementById('posReturItemsBody');
-  var totalEl = document.getElementById('posReturTotalDisplay');
-  if (!tb) return;
-
-  var totalRefund = window.posReturItemsDraft.reduce((s, x) => s + (x.qty_retur * x.harga_jual), 0);
-  if (totalEl) totalEl.innerText = 'Rp ' + totalRefund.toLocaleString('id-ID');
-
-  tb.innerHTML = window.posReturItemsDraft.map((it, idx) => `
-    <tr>
-      <td class="p-2 font-bold text-slate-800">${it.nama}</td>
-      <td class="p-2 text-center font-bold">${it.qty_beli}</td>
-      <td class="p-2 text-center">
-        <input type="number" min="0" max="${it.qty_beli}" value="${it.qty_retur}" onchange="updateQtyDraftReturPOS(${idx}, this.value)"
-          class="w-16 p-1 bg-rose-50 border border-rose-300 rounded-lg text-center font-black">
-      </td>
-      <td class="p-2 text-right font-mono">Rp ${it.harga_jual.toLocaleString('id-ID')}</td>
-      <td class="p-2 text-right font-mono font-black text-rose-700">Rp ${(it.qty_retur * it.harga_jual).toLocaleString('id-ID')}</td>
-    </tr>
-  `).join('');
-}
-
-async function prosesSimpanReturPOS() {
-  var trx = window.posReturSelectedTrx;
-  if (!trx) return;
-  var itemsRetur = window.posReturItemsDraft.filter(x => x.qty_retur > 0);
-  if (itemsRetur.length === 0) return showToast('Isi minimal 1 barang dengan Qty Retur > 0!', 'error');
-
-  var alasan = document.getElementById('posReturAlasan').value.trim();
-  if (!alasan) return showToast('Alasan retur wajib diisi!', 'error');
-
-  var unitToko = trx.unit_toko || trx.im || 'Banin';
-  var metodeRefund = document.getElementById('posReturMetodeRefund').value;
-  var totalRefund = itemsRetur.reduce((s, x) => s + (x.qty_retur * x.harga_jual), 0);
-  var totalHppRetur = itemsRetur.reduce((s, x) => s + (x.qty_retur * x.harga_beli), 0);
-  var noReturPos = 'RPOS-' + Date.now().toString().slice(-6);
-  var noStruk = trx.no_struk || trx.kode_transaksi || String(trx.id).slice(0, 8);
-
-  if (!confirm(`Proses Retur Penjualan ${noReturPos} senilai Rp ${totalRefund.toLocaleString('id-ID')}?\nStok barang akan otomatis dikembalikan ke ${unitToko}.`)) return;
-
-  showLoading('Memproses retur penjualan & mengembalikan stok...');
-  try {
-    // 1. Kembalikan stok ke master_barang unit terkait
-    for (var it of itemsRetur) {
-      let query = supaClient.from('master_barang').select('id, qty, barcode').eq('im', unitToko);
-      if (it.barcode) query = query.eq('barcode', it.barcode);
-      else query = query.ilike('nama', it.nama);
-
-      const { data: found } = await query.limit(1);
-      if (found && found.length > 0) {
-        var stokBaru = (Number(found[0].qty) || 0) + it.qty_retur;
-        await supaClient.from('master_barang').update({ qty: stokBaru }).eq('id', found[0].id);
-
-        if (typeof catatKartuStok === 'function') {
-          await catatKartuStok({
-            unit_toko: unitToko,
-            barcode: it.barcode,
-            nama_barang: it.nama,
-            jenis_mutasi: 'RETUR PENJUALAN',
-            qty_perubahan: it.qty_retur,
-            stok_akhir: stokBaru,
-            referensi: `${noReturPos} (Struk ${noStruk})`
-          });
-        }
-      }
-    }
-
-    // 2. Simpan catatan retur ke pos_retur
-    const { error } = await supaClient.from('pos_retur').insert([{
-      no_retur_pos: noReturPos,
-      tanggal: new Date().toISOString().split('T')[0],
-      unit_toko: unitToko,
-      transaksi_id: String(trx.id || ''),
-      no_struk_ref: noStruk,
-      metode_refund: metodeRefund,
-      total_refund: totalRefund,
-      total_hpp_retur: totalHppRetur,
-      items: itemsRetur,
-      alasan: alasan,
-      petugas: currentUser ? currentUser.nama : 'Kasir'
-    }]);
-    if (error) throw error;
-
-    hideLoading();
-    window.isMasterLoaded = false;
-    document.getElementById('posReturModal').style.display = 'none';
-    showToast(`Retur ${noReturPos} berhasil! Stok & laporan penjualan otomatis disesuaikan.`, 'success');
-  } catch (err) {
-    hideLoading();
-    showToast('Gagal memproses retur POS: ' + err.message, 'error');
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-4 rounded-2xl bg-slate-50 border">
+            <div class="text-[10px] font-bold uppercase text-slate-500">Total Biaya Tetap (Gaji & Ops)</div>
+            <div class="text-lg font-black font-mono text-slate-900 mt-1">${fmtRpKeu(biayaTetap)}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+            <div class="text-[10px] font-bold uppercase text-amber-800">Target Omzet BEP / Bulan</div>
+            <div class="text-lg font-black font-mono text-amber-950 mt-1">${fmtRpKeu(omzetBepBulanan)}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+            <div class="text-[10px] font-bold uppercase text-blue-800">Minimal Penjualan / Hari (÷ 30)</div>
+            <div class="text-lg font-black font-mono text-blue-950 mt-1">${fmtRpKeu(targetHarianBep)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    modal.style.display = 'flex';
   }
 }
 
-window.addEventListener('DOMContentLoaded', initClosingDanKasBankUI);
-window.addEventListener('load', initClosingDanKasBankUI);
+window.addEventListener('DOMContentLoaded', initSimpleZahirDashboard);
+window.addEventListener('load', initSimpleZahirDashboard);
