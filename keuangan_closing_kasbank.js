@@ -1123,3 +1123,357 @@ window.addEventListener('load', () => {
     if (isUserAdminOrFinance()) muatRingkasanKeuanganUntukBerandaAdmin();
   }, 500);
 });
+
+// =========================================================================
+// CETAK STRUK TUTUP SHIFT KASIR (Z-REPORT THERMAL & REPRINT RIWAYAT)
+// =========================================================================
+
+window.lastClosedShiftPrintData = null;
+
+function parseRpTextPOS(txt) {
+  if (typeof txt === 'number') return txt;
+  var str = String(txt || '0').trim();
+  var isNeg = str.includes('-') || str.includes('(');
+  var digits = str.replace(/[^\d]/g, '');
+  var val = parseInt(digits, 10) || 0;
+  return isNeg ? -val : val;
+}
+
+function fmtRpPosPrint(num) {
+  var n = Math.round(Number(num) || 0);
+  if (n < 0) return '-Rp ' + Math.abs(n).toLocaleString('id-ID');
+  return 'Rp ' + n.toLocaleString('id-ID');
+}
+
+function initPrintTutupShiftPOS() {
+  var closeModal = document.getElementById('posCloseShiftModal');
+  if (!closeModal) return;
+
+  // 1. Tambahkan tombol "Cetak" berdampingan dengan "SIMPAN & TUTUP SHIFT"
+  var submitBtn = closeModal.querySelector('button[type="submit"]');
+  if (submitBtn && !document.getElementById('btnCetakDraftTutupShift')) {
+    var btnWrap = document.createElement('div');
+    btnWrap.className = 'grid grid-cols-3 gap-2 pt-1';
+    submitBtn.parentNode.insertBefore(btnWrap, submitBtn);
+
+    var btnDraft = document.createElement('button');
+    btnDraft.type = 'button';
+    btnDraft.id = 'btnCetakDraftTutupShift';
+    btnDraft.className = 'col-span-1 py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-black rounded-xl shadow flex items-center justify-center gap-1.5 active:scale-95 transition';
+    btnDraft.innerHTML = '<i class="fa-solid fa-print text-amber-400"></i> <span>Cetak</span>';
+    btnDraft.onclick = function () {
+      var snap = ambilSnapshotFormTutupShift('DRAFT (BELUM TUTUP)');
+      tampilkanModalStrukTutupShift(snap);
+    };
+
+    submitBtn.className = 'col-span-2 py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl shadow active:scale-95 transition';
+    btnWrap.appendChild(btnDraft);
+    btnWrap.appendChild(submitBtn);
+  }
+
+  // 2. Buat Modal Struk Tutup Shift (Tampil otomatis setelah berhasil tutup shift)
+  if (!document.getElementById('posCloseReceiptModal')) {
+    var rModal = document.createElement('div');
+    rModal.id = 'posCloseReceiptModal';
+    rModal.style.display = 'none';
+    rModal.className = 'fixed inset-0 bg-slate-900/80 z-[90] items-center justify-center p-4 backdrop-blur-sm';
+    rModal.innerHTML = `
+      <div class="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+        <div class="p-4 bg-slate-900 text-white text-center">
+          <i class="fa-solid fa-file-invoice-dollar text-2xl text-amber-400 mb-1"></i>
+          <h3 class="font-black text-sm">Struk Laporan Tutup Shift</h3>
+          <p class="text-[11px] text-slate-300">Cetak bukti ini untuk dilampirkan saat setor uang ke Keuangan.</p>
+        </div>
+        <div class="p-4 overflow-y-auto custom-scrollbar bg-slate-100 flex justify-center">
+          <div id="posCloseReceiptPrintArea" class="bg-white p-4 border border-dashed border-slate-400 w-[265px] font-mono text-[11px] text-slate-900 space-y-1.5 shadow-xs"></div>
+        </div>
+        <div class="p-4 bg-white border-t grid grid-cols-2 gap-2">
+          <button type="button" onclick="cetakStrukTutupShiftThermal()"
+            class="py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow active:scale-95 transition">
+            <i class="fa-solid fa-print"></i> Cetak Struk
+          </button>
+          <button type="button" onclick="document.getElementById('posCloseReceiptModal').style.display='none'"
+            class="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-xl text-xs">
+            Selesai / Tutup
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(rModal);
+  }
+
+  // 3. Bungkus submitClosingShiftPOS agar otomatis menampilkan struk cetak saat shift selesai ditutup
+  var origSubmitClosing = window.submitClosingShiftPOS;
+  if (typeof origSubmitClosing === 'function' && !origSubmitClosing._printWrapped) {
+    window.submitClosingShiftPOS = async function (e) {
+      var snapBefore = ambilSnapshotFormTutupShift('FINAL (SHIFT DITUTUP)');
+      await origSubmitClosing.apply(this, arguments);
+
+      // Jika modal tutup shift berhasil tertutup, tampilkan struk cetak otomatis
+      var modalEl = document.getElementById('posCloseShiftModal');
+      if (modalEl && modalEl.style.display === 'none') {
+        await lengkapiJumlahTrxShift(snapBefore);
+        tampilkanModalStrukTutupShift(snapBefore);
+      }
+    };
+    window.submitClosingShiftPOS._printWrapped = true;
+  }
+
+  // 4. Tambahkan tombol cetak ulang di Modal "Riwayat Shift" (#posHistoryModal)
+  var histModal = document.getElementById('posHistoryModal');
+  if (histModal && !histModal.dataset.reprintObserved) {
+    histModal.dataset.reprintObserved = '1';
+    var obs = new MutationObserver(() => {
+      if (histModal.style.display !== 'none') {
+        muatDaftarCetakUlangShift();
+      }
+    });
+    obs.observe(histModal, { attributes: true, attributeFilter: ['style'] });
+  }
+}
+
+function ambilSnapshotFormTutupShift(statusLabel) {
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var unitBadge = document.getElementById('posShiftUnitBadge')?.innerText?.trim();
+  var unit = (unitBadge && unitBadge !== '-') ? unitBadge : (u?.im || 'Islam Mart');
+  var infoTxt = document.getElementById('posShiftInfoText')?.innerText || '';
+  var waktuBukaMatch = infoTxt.match(/Buka:\s*([^•|]+)/i);
+
+  var modalAwal = parseRpTextPOS(document.getElementById('closeShiftModalAwal')?.innerText);
+  var tunai = parseRpTextPOS(document.getElementById('closeShiftTunai')?.innerText);
+  var nonTunai = parseRpTextPOS(document.getElementById('closeShiftNonTunai')?.innerText);
+  var seharusnya = parseRpTextPOS(document.getElementById('closeShiftSeharusnya')?.innerText);
+  var uangFisik = Number(document.getElementById('closeShiftUangFisik')?.value) || 0;
+  var selisih = uangFisik - seharusnya;
+  var catatan = (document.getElementById('closeShiftCatatan')?.value || '').trim();
+
+  var now = new Date();
+  var waktuTutupStr = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+    ', ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  return {
+    statusLabel: statusLabel || 'FINAL',
+    unit: unit,
+    kasir: u?.nama || 'Kasir',
+    waktuBuka: waktuBukaMatch ? waktuBukaMatch[1].trim() : '-',
+    waktuTutup: waktuTutupStr,
+    jumlahTrx: '-',
+    modalAwal: modalAwal,
+    tunai: tunai,
+    nonTunai: nonTunai,
+    totalOmzet: tunai + nonTunai,
+    seharusnya: seharusnya,
+    uangFisik: uangFisik,
+    selisih: selisih,
+    catatan: catatan
+  };
+}
+
+async function lengkapiJumlahTrxShift(snap) {
+  try {
+    var todayStr = new Date().toISOString().split('T')[0];
+    const { data } = await supaClient
+      .from('pos_transaksi')
+      .select('id, unit_toko, im, kasir')
+      .eq('tanggal', todayStr);
+
+    if (Array.isArray(data)) {
+      var filtered = data.filter(t => {
+        var uMatch = String(t.unit_toko || t.im || '').toLowerCase() === String(snap.unit || '').toLowerCase();
+        var kMatch = !t.kasir || String(t.kasir).toLowerCase() === String(snap.kasir || '').toLowerCase();
+        return uMatch && kMatch;
+      });
+      snap.jumlahTrx = filtered.length + ' Struk';
+    }
+  } catch (e) { /* biarkan default '-' */ }
+}
+
+function tampilkanModalStrukTutupShift(data) {
+  window.lastClosedShiftPrintData = data;
+  var area = document.getElementById('posCloseReceiptPrintArea');
+  var modal = document.getElementById('posCloseReceiptModal');
+  if (!area || !modal) return;
+
+  var statusSelisih = data.selisih === 0 ? 'KLOP' : (data.selisih > 0 ? 'LEBIH' : 'KURANG');
+
+  area.innerHTML = `
+    <div style="text-align:center;border-bottom:1px dashed #334155;padding-bottom:6px;">
+      <div style="font-weight:900;font-size:13px;">ISLAM MART</div>
+      <div style="font-weight:700;font-size:11px;">UNIT: ${String(data.unit).toUpperCase()}</div>
+      <div style="font-weight:900;font-size:11px;margin-top:3px;">LAPORAN TUTUP SHIFT KASIR</div>
+      <div style="font-size:9.5px;color:#475569;">[${data.statusLabel}]</div>
+    </div>
+
+    <div style="border-bottom:1px dashed #334155;padding:5px 0;font-size:10.5px;">
+      <div style="display:flex;justify-content:space-between;"><span>Kasir:</span><b>${data.kasir}</b></div>
+      <div style="display:flex;justify-content:space-between;"><span>Buka:</span><span>${data.waktuBuka}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>Tutup:</span><span>${data.waktuTutup}</span></div>
+      ${data.jumlahTrx && data.jumlahTrx !== '-' ? `<div style="display:flex;justify-content:space-between;"><span>Transaksi:</span><b>${data.jumlahTrx}</b></div>` : ''}
+    </div>
+
+    <div style="border-bottom:1px dashed #334155;padding:5px 0;font-size:10.5px;">
+      <div style="display:flex;justify-content:space-between;"><span>Modal Awal:</span><span>${fmtRpPosPrint(data.modalAwal)}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>Jual Tunai:</span><span>${fmtRpPosPrint(data.tunai)}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>QRIS / EDC:</span><span>${fmtRpPosPrint(data.nonTunai)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:800;border-top:1px dotted #94a3b8;margin-top:3px;padding-top:3px;">
+        <span>Total Omzet:</span><span>${fmtRpPosPrint(data.totalOmzet)}</span>
+      </div>
+    </div>
+
+    <div style="border-bottom:1px dashed #334155;padding:5px 0;font-size:10.5px;">
+      <div style="display:flex;justify-content:space-between;"><span>Kas Sistem:</span><b>${fmtRpPosPrint(data.seharusnya)}</b></div>
+      <div style="display:flex;justify-content:space-between;"><span>Uang Fisik:</span><b>${fmtRpPosPrint(data.uangFisik)}</b></div>
+      <div style="display:flex;justify-content:space-between;font-weight:900;font-size:11.5px;margin-top:3px;">
+        <span>Selisih (${statusSelisih}):</span><span>${fmtRpPosPrint(data.selisih)}</span>
+      </div>
+      ${data.catatan ? `<div style="margin-top:4px;font-size:10px;">Ket: ${data.catatan}</div>` : ''}
+    </div>
+
+    <div style="padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;font-size:10px;">
+      <div>
+        <div>Kasir,</div>
+        <div style="height:34px;"></div>
+        <div style="font-weight:700;">(${data.kasir})</div>
+      </div>
+      <div>
+        <div>Keuangan,</div>
+        <div style="height:34px;"></div>
+        <div style="font-weight:700;">(...........)</div>
+      </div>
+    </div>
+  `;
+
+  modal.style.display = 'flex';
+}
+
+function cetakStrukTutupShiftThermal() {
+  var area = document.getElementById('posCloseReceiptPrintArea');
+  if (!area) return;
+
+  var win = window.open('', '_blank', 'width=360,height=620');
+  win.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Struk Tutup Shift Kasir - Islam Mart</title>
+      <style>
+        @page { size: 58mm auto; margin: 2mm; }
+        body {
+          font-family: 'Courier New', Courier, monospace;
+          font-size: 11px;
+          color: #000;
+          width: 54mm;
+          margin: 0 auto;
+          padding: 2mm 0;
+        }
+      </style>
+    </head>
+    <body>
+      ${area.innerHTML}
+      <script>
+        window.onload = function () {
+          setTimeout(function () {
+            window.print();
+          }, 250);
+        };
+      <\/script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+// =========================================================================
+// CETAK ULANG STRUK TUTUP SHIFT SEBELUMNYA DI MODAL RIWAYAT SHIFT
+// =========================================================================
+async function muatDaftarCetakUlangShift() {
+  var listContainer = document.getElementById('posHistoryList');
+  if (!listContainer) return;
+
+  var oldPanel = document.getElementById('posReprintClosedShiftsBox');
+  if (oldPanel) oldPanel.remove();
+
+  var unitBadge = document.getElementById('posShiftUnitBadge')?.innerText?.trim();
+  var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var unitFilter = (unitBadge && unitBadge !== '-') ? unitBadge : (u?.im || '');
+
+  try {
+    let query = supaClient
+      .from('pos_shifts')
+      .select('*')
+      .not('waktu_tutup', 'is', null)
+      .order('waktu_tutup', { ascending: false })
+      .limit(5);
+
+    if (unitFilter && unitFilter !== 'ALL' && unitFilter !== 'Gudang Pusat') {
+      query = query.eq('unit_toko', unitFilter);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data) || data.length === 0) return;
+
+    window._recentClosedShiftsCache = data;
+
+    var panel = document.createElement('div');
+    panel.id = 'posReprintClosedShiftsBox';
+    panel.className = 'mb-3 p-3 rounded-2xl bg-slate-900 text-white space-y-2';
+    panel.innerHTML = `
+      <div class="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+        <i class="fa-solid fa-print"></i> Cetak Ulang Laporan Tutup Shift Sebelumnya
+      </div>
+      <div class="space-y-1.5">
+        ${data.map((sh, idx) => {
+          var tglTutup = sh.waktu_tutup ? new Date(sh.waktu_tutup).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+          var fisik = Number(sh.uang_fisik ?? sh.kas_fisik ?? 0);
+          return `
+            <div class="p-2 rounded-xl bg-white/10 flex items-center justify-between gap-2 text-[11px]">
+              <div class="min-w-0">
+                <div class="font-bold truncate">${sh.nama_kasir || sh.kasir || 'Kasir'} • <span class="text-emerald-300">${sh.unit_toko || '-'}</span></div>
+                <div class="text-[10px] text-slate-300">Tutup: ${tglTutup} • Fisik: ${fmtRpPosPrint(fisik)}</div>
+              </div>
+              <button type="button" onclick="cetakUlangShiftByIndex(${idx})"
+                class="px-2.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg font-black text-[10px] shrink-0 flex items-center gap-1">
+                <i class="fa-solid fa-print"></i> Cetak
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    listContainer.prepend(panel);
+  } catch (e) { /* abaikan jika gagal memuat */ }
+}
+
+function cetakUlangShiftByIndex(idx) {
+  var sh = (window._recentClosedShiftsCache || [])[idx];
+  if (!sh) return;
+
+  var modalAwal = Number(sh.modal_awal || 0);
+  var tunai = Number(sh.total_tunai ?? sh.penjualan_tunai ?? 0);
+  var nonTunai = Number(sh.total_non_tunai ?? sh.penjualan_non_tunai ?? 0);
+  var seharusnya = modalAwal + tunai;
+  var uangFisik = Number(sh.uang_fisik ?? sh.kas_fisik ?? seharusnya);
+  var selisih = sh.selisih !== undefined && sh.selisih !== null ? Number(sh.selisih) : (uangFisik - seharusnya);
+
+  var fmtWaktu = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+
+  tampilkanModalStrukTutupShift({
+    statusLabel: 'CETAK ULANG (ARSIP)',
+    unit: sh.unit_toko || 'Islam Mart',
+    kasir: sh.nama_kasir || sh.kasir || 'Kasir',
+    waktuBuka: fmtWaktu(sh.waktu_buka || sh.created_at),
+    waktuTutup: fmtWaktu(sh.waktu_tutup),
+    jumlahTrx: '-',
+    modalAwal: modalAwal,
+    tunai: tunai,
+    nonTunai: nonTunai,
+    totalOmzet: tunai + nonTunai,
+    seharusnya: seharusnya,
+    uangFisik: uangFisik,
+    selisih: selisih,
+    catatan: sh.catatan || ''
+  });
+}
+
+window.addEventListener('DOMContentLoaded', initPrintTutupShiftPOS);
+window.addEventListener('load', initPrintTutupShiftPOS);
