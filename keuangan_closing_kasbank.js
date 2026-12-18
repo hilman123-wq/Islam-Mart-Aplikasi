@@ -1953,3 +1953,141 @@ function tapQuickProductPOS(keyword) {
 
 window.addEventListener('DOMContentLoaded', initModernResponsivePOS);
 window.addEventListener('load', initModernResponsivePOS);
+
+// =========================================================================
+// PERBAIKAN PENCARIAN STOCK OPNAME (LANGSUNG KE SUPABASE, BEBAS LIMIT 1000)
+// =========================================================================
+window.cariBarangSO = async function (e) {
+  if (e && e.key && e.key !== 'Enter') return;
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+
+  var inp = document.getElementById('soBarcode');
+  var namaEl = document.getElementById('soNamaBarang');
+  var fisikEl = document.getElementById('soFisik');
+  var unitEl = document.getElementById('soUnitToko');
+  var rawQ = (inp?.value || '').trim();
+  var unit = unitEl?.value || 'Banin';
+
+  if (!rawQ) return;
+
+  var cleanQ = rawQ.replace(/[\r\n\t]/g, '').trim();
+  if (typeof showLoading === 'function') showLoading('Mencari barang di Master ' + unit + '...');
+
+  try {
+    // 1. Cek kecocokan exact barcode di unit terpilih
+    var resExact = await supaClient
+      .from('master_barang')
+      .select('*')
+      .eq('im', unit)
+      .eq('barcode', cleanQ)
+      .limit(20);
+
+    var found = (!resExact.error && Array.isArray(resExact.data)) ? resExact.data : [];
+
+    // 2. Jika tidak ketemu exact barcode, cari sebagian barcode & nama barang (bebas limit 1.000)
+    if (found.length === 0) {
+      var [resByBc, resByName] = await Promise.all([
+        supaClient
+          .from('master_barang')
+          .select('*')
+          .eq('im', unit)
+          .ilike('barcode', '%' + cleanQ + '%')
+          .limit(30),
+        supaClient
+          .from('master_barang')
+          .select('*')
+          .eq('im', unit)
+          .ilike('nama', '%' + cleanQ + '%')
+          .order('nama', { ascending: true })
+          .limit(50)
+      ]);
+
+      var mergedMap = {};
+      [].concat(resByBc.data || [], resByName.data || []).forEach(function (it) {
+        if (it && it.id && !mergedMap[it.id]) mergedMap[it.id] = it;
+      });
+      found = Object.values(mergedMap);
+    }
+
+    if (typeof hideLoading === 'function') hideLoading();
+
+    // 3. Jika tetap 0 di unit terpilih, cek apakah barang sebenarnya ada di unit lain
+    if (found.length === 0) {
+      var [cekBcLain, cekNamaLain] = await Promise.all([
+        supaClient.from('master_barang').select('im, nama, barcode').eq('barcode', cleanQ).limit(5),
+        supaClient.from('master_barang').select('im, nama, barcode').ilike('nama', '%' + cleanQ + '%').limit(5)
+      ]);
+
+      var lain = [].concat(cekBcLain.data || [], cekNamaLain.data || []);
+      if (lain.length > 0) {
+        var daftarUnit = [...new Set(lain.map(x => x.im).filter(Boolean))].join(', ');
+        if (typeof showToast === 'function') {
+          showToast('Tidak ada di ' + unit + ', tetapi ditemukan di unit: ' + daftarUnit + '!', 'error');
+        }
+      } else if (typeof showToast === 'function') {
+        showToast('Barang "' + cleanQ + '" tidak ada di Master ' + unit + '!', 'error');
+      }
+
+      window.currentItemSO = null;
+      if (namaEl) namaEl.innerText = '-';
+      return;
+    }
+
+    // 4. Jika tepat 1 barang ditemukan -> langsung pilih & fokus ke input Qty Fisik
+    if (found.length === 1) {
+      pilihItemHasilSO(found[0]);
+      return;
+    }
+
+    // 5. Jika lebih dari 1 barang -> tampilkan modal pilihan
+    var modal = document.getElementById('soPilihBarangModal');
+    var listEl = document.getElementById('soPilihBarangList');
+    if (!modal || !listEl) {
+      pilihItemHasilSO(found[0]);
+      return;
+    }
+
+    listEl.innerHTML = '';
+    found.forEach(function (it) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'w-full text-left p-3 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-400 rounded-2xl transition flex items-center justify-between gap-2';
+      btn.innerHTML = `
+        <div class="min-w-0">
+          <div class="font-black text-xs text-slate-800 truncate"></div>
+          <div class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
+        </div>
+        <span class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-black text-[10px] shrink-0">Pilih</span>
+      `;
+      btn.querySelector('.font-black').textContent = it.nama || '-';
+      btn.querySelector('.font-mono').textContent = (it.barcode || 'Tanpa Barcode') + ' • ' + (it.im || unit);
+      btn.onclick = function () {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+        pilihItemHasilSO(it);
+      };
+      listEl.appendChild(btn);
+    });
+
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+  } catch (err) {
+    if (typeof hideLoading === 'function') hideLoading();
+    if (typeof showToast === 'function') showToast('Gagal mencari barang: ' + err.message, 'error');
+  }
+};
+
+function pilihItemHasilSO(item) {
+  window.currentItemSO = item;
+  var inp = document.getElementById('soBarcode');
+  var namaEl = document.getElementById('soNamaBarang');
+  var fisikEl = document.getElementById('soFisik');
+
+  if (inp) inp.value = item.barcode || item.nama || '';
+  if (namaEl) namaEl.innerText = item.nama || '-';
+  if (fisikEl) {
+    fisikEl.value = '';
+    setTimeout(function () { fisikEl.focus(); }, 60);
+  }
+  if (typeof showToast === 'function') showToast('Barang ditemukan: ' + item.nama, 'success');
+}
