@@ -9178,6 +9178,8 @@
         document.getElementById('soBelumSearch').value = '';
         document.getElementById('soBelumSOList').innerHTML = '<p class="text-center text-xs text-slate-400 py-8"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Membandingkan dengan Master Barang...</p>';
         document.getElementById('soBelumSOModal').style.display = 'flex';
+        pasangTombolImportBelumSO();
+
 
         try {
           var limit = 1000;
@@ -9188,7 +9190,7 @@
           while (true) {
             const { data: batch, error: errM } = await supaClient
               .from('master_barang')
-              .select('id, barcode, nama, kategori, qty, im')
+              .select('id, barcode, nama, kategori, qty, harga_beli, im')
               .ilike('im', `%${filterUnit}%`)
               .order('id', { ascending: true })
               .range(start, start + limit - 1);
@@ -9299,29 +9301,260 @@
           }
         }
 
-        function exportExcelBelumSO() {
-          if (!window.soBelumListCache || window.soBelumListCache.length === 0) {
-            return showToast('Tidak ada barang tersisa!', 'info');
-          }
-          var unit = document.getElementById('soFilterUnit').value;
-          var rows = window.soBelumListCache.map((b, i) => {
-            var keys = Object.keys(b);
-            var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
-            return {
-              'No': i + 1,
-              'Unit': unit,
-              'Barcode': String(b.barcode || ''),
-              'Nama Barang': b.nama || '-',
-              'Kategori': b.kategori || '-',
-              'Stok Komputer': stokKey ? Number(b[stokKey]) : 0
-            };
-          });
-          var ws = XLSX.utils.json_to_sheet(rows);
-          ws['!cols'] = [{ wch: 5 }, { wch: 10 }, { wch: 18 }, { wch: 38 }, { wch: 18 }, { wch: 14 }];
-          var wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, ws, "Belum Di-SO");
-          XLSX.writeFile(wb, `Belum_SO_${unit}_${new Date().toISOString().split('T')[0]}.xlsx`);
+              function pasangTombolImportBelumSO() {
+        var modal = document.getElementById('soBelumSOModal');
+        if (!modal || document.getElementById('btnImportBelumSO')) return;
+
+        var btnExcel = modal.querySelector('button[onclick*="exportExcelBelumSO"]');
+        if (!btnExcel || !btnExcel.parentNode) return;
+
+        var fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.id = 'soImportBelumInput';
+        fileInput.accept = '.xlsx,.xls,.csv';
+        fileInput.style.display = 'none';
+        fileInput.onchange = prosesImportExcelBelumSO;
+
+        var btnImport = document.createElement('button');
+        btnImport.type = 'button';
+        btnImport.id = 'btnImportBelumSO';
+        btnImport.onclick = function () { fileInput.click(); };
+        btnImport.className = 'px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm shrink-0 active:scale-95 transition';
+        btnImport.innerHTML = '<i class="fa-solid fa-file-import"></i> <span>Import SO</span>';
+
+        btnExcel.parentNode.appendChild(fileInput);
+        btnExcel.parentNode.appendChild(btnImport);
+      }
+
+      function exportExcelBelumSO() {
+        if (!window.soBelumListCache || window.soBelumListCache.length === 0) {
+          return showToast('Tidak ada barang tersisa!', 'info');
         }
+        var unit = document.getElementById('soFilterUnit').value;
+
+        // Urutkan per Kategori lalu Nama Barang agar mudah dicek saat dicetak
+        var sorted = [...window.soBelumListCache].sort((a, b) => {
+          var kA = String(a.kategori || 'ZZZ').localeCompare(String(b.kategori || 'ZZZ'));
+          return kA !== 0 ? kA : String(a.nama || '').localeCompare(String(b.nama || ''));
+        });
+
+        var rows = sorted.map((b, i) => ({
+          'No': i + 1,
+          'Unit': unit,
+          'Barcode': String(b.barcode || ''),
+          'Nama Barang': b.nama || '-',
+          'Kategori': b.kategori || '-',
+          'Stok Komputer': Number(b.qty) || 0,
+          'Stok Fisik': '' // Kosongkan: isi angka (termasuk 0) untuk barang yang dicek, biarkan kosong jika belum dicek
+        }));
+
+        var ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [
+          { wch: 5 }, { wch: 10 }, { wch: 18 }, { wch: 38 },
+          { wch: 16 }, { wch: 14 }, { wch: 14 }
+        ];
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Belum Di-SO');
+        XLSX.writeFile(wb, `Belum_SO_${unit}_${new Date().toISOString().split('T')[0]}.xlsx`);
+        showToast('Excel siap cetak terunduh! Isi kolom "Stok Fisik" lalu klik Import SO.', 'success');
+      }
+
+      async function prosesImportExcelBelumSO(e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'Banin';
+        if (!filterUnit || filterUnit === 'ALL') {
+          e.target.value = '';
+          return showToast('Pilih unit spesifik dulu (Banin / Banat)!', 'error');
+        }
+
+        showLoading('Membaca file Excel SO...');
+        try {
+          var buf = await file.arrayBuffer();
+          var wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+          var rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+
+          if (!rawRows || rawRows.length === 0) {
+            throw new Error('File Excel kosong.');
+          }
+
+          // Helper ambil kolom kebal huruf besar/kecil & spasi
+          var getCol = function (obj, candidates) {
+            var keys = Object.keys(obj);
+            for (var c = 0; c < candidates.length; c++) {
+              var found = keys.find(k => k.toLowerCase().trim() === candidates[c]);
+              if (found !== undefined) return obj[found];
+            }
+            return '';
+          };
+
+          // Ambil hanya baris yang kolom Stok Fisik-nya DIISI (termasuk 0)
+          var filledRows = [];
+          var skippedEmpty = 0;
+          rawRows.forEach(r => {
+            var fisikRaw = getCol(r, ['stok fisik', 'fisik', 'stok_fisik', 'qty fisik', 'fisik (rak)']);
+            var fisikStr = String(fisikRaw).trim();
+            if (fisikStr === '') {
+              skippedEmpty++;
+              return;
+            }
+            var fisikNum = Number(fisikStr.replace(/,/g, '.'));
+            if (isNaN(fisikNum) || fisikNum < 0) return;
+
+            var bc = String(getCol(r, ['barcode', 'kode', 'sku']) || '').trim();
+            var nm = String(getCol(r, ['nama barang', 'nama_barang', 'nama']) || '').trim();
+            if (!bc && !nm) return;
+
+            filledRows.push({ barcode: bc, nama: nm, fisik: fisikNum });
+          });
+
+          if (filledRows.length === 0) {
+            hideLoading();
+            e.target.value = '';
+            return showToast('Tidak ada angka di kolom "Stok Fisik". Isi minimal 1 baris dulu.', 'info');
+          }
+
+          showLoading('Mencocokkan ' + filledRows.length + ' baris dengan Master ' + filterUnit + '...');
+
+          // Tarik Master Barang & riwayat_so Pending terbaru (bebas limit 1.000 baris)
+          var limit = 1000;
+          var masterList = [];
+          var start = 0;
+          while (true) {
+            const { data: chunk, error } = await supaClient
+              .from('master_barang')
+              .select('id, barcode, nama, qty, harga_beli, im')
+              .ilike('im', `%${filterUnit}%`)
+              .order('id', { ascending: true })
+              .range(start, start + limit - 1);
+            if (error) throw error;
+            masterList = masterList.concat(chunk || []);
+            if (!chunk || chunk.length < limit) break;
+            start += limit;
+          }
+
+          var pendingList = [];
+          var startP = 0;
+          while (true) {
+            const { data: chunkP, error: errP } = await supaClient
+              .from('riwayat_so')
+              .select('id, barcode, nama_barang')
+              .eq('status', 'Pending')
+              .eq('unit_toko', filterUnit)
+              .order('id', { ascending: true })
+              .range(startP, startP + limit - 1);
+            if (errP) throw errP;
+            pendingList = pendingList.concat(chunkP || []);
+            if (!chunkP || chunkP.length < limit) break;
+            startP += limit;
+          }
+
+          var mbByBc = {};
+          var mbByNama = {};
+          masterList.forEach(m => {
+            var bcKey = String(m.barcode || '').trim().toLowerCase();
+            var nmKey = String(m.nama || '').trim().toLowerCase();
+            if (bcKey && !mbByBc[bcKey]) mbByBc[bcKey] = m;
+            if (nmKey && !mbByNama[nmKey]) mbByNama[nmKey] = m;
+          });
+
+          var setPendingBc = new Set();
+          var setPendingNama = new Set();
+          pendingList.forEach(p => {
+            var bcKey = String(p.barcode || '').trim().toLowerCase();
+            var nmKey = String(p.nama_barang || '').trim().toLowerCase();
+            if (bcKey) setPendingBc.add(bcKey);
+            if (nmKey) setPendingNama.add(nmKey);
+          });
+
+          var todayStr = new Date().toISOString().split('T')[0];
+          var petugasNama = (currentUser && currentUser.nama ? currentUser.nama : 'Admin') + ' (Excel)';
+          var toInsert = [];
+          var skippedPending = 0;
+          var skippedNotFound = 0;
+          var seenInFile = new Set();
+
+          filledRows.forEach(row => {
+            var bcKey = row.barcode.toLowerCase();
+            var nmKey = row.nama.toLowerCase();
+            var mb = (bcKey && mbByBc[bcKey]) ? mbByBc[bcKey] : mbByNama[nmKey];
+            if (!mb) {
+              skippedNotFound++;
+              return;
+            }
+
+            var realBc = String(mb.barcode || '').trim();
+            var realBcKey = realBc.toLowerCase();
+            var realNmKey = String(mb.nama || '').trim().toLowerCase();
+            var dedupKey = realBcKey || realNmKey;
+
+            // Lewati jika sudah ada di Pending (mencegah dobel dengan scan petugas lain) atau dobel di file
+            if ((realBcKey && setPendingBc.has(realBcKey)) || (!realBcKey && setPendingNama.has(realNmKey)) || seenInFile.has(dedupKey)) {
+              skippedPending++;
+              return;
+            }
+            seenInFile.add(dedupKey);
+
+            var komputer = Number(mb.qty) || 0;
+            var modal = Number(mb.harga_beli) || 0;
+            var selisih = row.fisik - komputer;
+            var kerugian = selisih * modal;
+
+            toInsert.push({
+              tanggal: todayStr,
+              unit_toko: filterUnit,
+              barcode: realBc,
+              nama_barang: mb.nama,
+              stok_komputer: komputer,
+              stok_fisik: row.fisik,
+              selisih: selisih,
+              harga_modal: modal,
+              total_kerugian: kerugian,
+              petugas: petugasNama,
+              status: 'Pending'
+            });
+          });
+
+          hideLoading();
+          if (toInsert.length === 0) {
+            e.target.value = '';
+            return showToast('Tidak ada data baru untuk diimport (' + skippedPending + ' sudah di-SO, ' + skippedNotFound + ' tidak cocok Master).', 'info');
+          }
+
+          var konfirm = confirm(
+            'Import massal hasil SO untuk unit ' + filterUnit + '?\n\n' +
+            '• Siap dimasukkan: ' + toInsert.length + ' barang\n' +
+            '• Baris kosong (dilewati): ' + skippedEmpty + '\n' +
+            '• Sudah ada di Pending (dilewati agar tidak dobel): ' + skippedPending + '\n' +
+            (skippedNotFound > 0 ? '• Tidak ketemu di Master: ' + skippedNotFound + '\n' : '')
+          );
+          if (!konfirm) {
+            e.target.value = '';
+            return;
+          }
+
+          // Kirim ke Supabase bertahap per 200 baris
+          var BATCH = 200;
+          for (var i = 0; i < toInsert.length; i += BATCH) {
+            var slice = toInsert.slice(i, i + BATCH);
+            showLoading('Menyimpan ke SO (' + Math.min(i + BATCH, toInsert.length) + ' / ' + toInsert.length + ' barang)...');
+            const { error: errIns } = await supaClient.from('riwayat_so').insert(slice);
+            if (errIns) throw errIns;
+          }
+
+          hideLoading();
+          e.target.value = '';
+          showToast('Berhasil import ' + toInsert.length + ' barang ke hasil SO ' + filterUnit + '!', 'success');
+          loadLaporanSO();
+          bukaModalBelumSO();
+        } catch (err) {
+          hideLoading();
+          e.target.value = '';
+          showToast('Gagal import Excel SO: ' + err.message, 'error');
+        }
+      }
+
 
         // ==========================================
         // TERAPKAN KE MASTER (AMAN PER UNIT)
