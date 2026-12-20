@@ -2091,3 +2091,150 @@ function pilihItemHasilSO(item) {
   }
   if (typeof showToast === 'function') showToast('Barang ditemukan: ' + item.nama, 'success');
 }
+
+// =========================================================================
+// TOMBOL SINKRON MASTER -> STOK KOMPUTER HASIL SO (KHUSUS STATUS PENDING)
+// =========================================================================
+function initTombolSinkronMasterSO() {
+  var btnTerapkan = document.getElementById('btnSoTerapkan');
+  if (!btnTerapkan || document.getElementById('btnSoSinkronMaster')) return;
+
+  var btnSync = document.createElement('button');
+  btnSync.type = 'button';
+  btnSync.id = 'btnSoSinkronMaster';
+  btnSync.onclick = sinkronMasterKeSOPending;
+  btnSync.className = 'px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm';
+  btnSync.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> <span>Sinkron Master</span>';
+  btnTerapkan.parentNode.insertBefore(btnSync, btnTerapkan);
+
+  function syncBtnVisibility() {
+    var statusVal = document.getElementById('soFilterStatus')?.value || 'Pending';
+    var u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+    var roleLow = String(u?.role || '').toLowerCase();
+    var boleh = roleLow.includes('admin') || roleLow.includes('kepala') || roleLow.includes('gudang') || roleLow.includes('keuangan');
+    btnSync.style.display = (boleh && statusVal === 'Pending') ? 'inline-flex' : 'none';
+  }
+
+  var filterStatus = document.getElementById('soFilterStatus');
+  if (filterStatus) filterStatus.addEventListener('change', syncBtnVisibility);
+  var obs = new MutationObserver(syncBtnVisibility);
+  obs.observe(btnTerapkan, { attributes: true, attributeFilter: ['style'] });
+  syncBtnVisibility();
+}
+
+async function fetchAllRowsPaged(tableName, selectCols, eqCol, eqVal) {
+  var all = [];
+  var from = 0;
+  var step = 1000;
+  while (true) {
+    var q = supaClient.from(tableName).select(selectCols).range(from, from + step - 1);
+    if (eqCol && eqVal !== undefined && eqVal !== 'ALL') q = q.eq(eqCol, eqVal);
+    var res = await q;
+    if (res.error) throw res.error;
+    var chunk = res.data || [];
+    all = all.concat(chunk);
+    if (chunk.length < step) break;
+    from += step;
+  }
+  return all;
+}
+
+async function sinkronMasterKeSOPending() {
+  var unitFilter = document.getElementById('soFilterUnit')?.value || 'ALL';
+  var labelUnit = unitFilter === 'ALL' ? 'SEMUA UNIT' : unitFilter;
+
+  if (!confirm('Sinkronkan Stok Komputer, Harga Beli, dan Nama dari Master Barang ke semua hasil SO berstatus PENDING untuk ' + labelUnit + '?\n\nPastikan tidak ada transaksi kasir berjalan agar tidak timbul selisih semu.')) {
+    return;
+  }
+
+  if (typeof showLoading === 'function') showLoading('Menyinkronkan SO Pending dengan Master Barang...');
+  try {
+    var [pendingAll, masterAll] = await Promise.all([
+      fetchAllRowsPaged('stock_opname', '*', 'status', 'Pending'),
+      fetchAllRowsPaged('master_barang', 'id, im, barcode, nama, qty, harga_beli', 'im', unitFilter)
+    ]);
+
+    if (pendingAll.length === 0) {
+      if (typeof hideLoading === 'function') hideLoading();
+      return showToast('Tidak ada data SO berstatus Pending.', 'info');
+    }
+
+    var sample = pendingAll[0];
+    var unitKey = 'unit_toko' in sample ? 'unit_toko' : ('im' in sample ? 'im' : null);
+    var namaKey = 'nama_barang' in sample ? 'nama_barang' : ('nama' in sample ? 'nama' : null);
+    var idBarangKey = 'barang_id' in sample ? 'barang_id' : ('master_id' in sample ? 'master_id' : ('item_id' in sample ? 'item_id' : null));
+
+    var mbById = {};
+    var mbByUnitBc = {};
+    masterAll.forEach(function (m) {
+      mbById[String(m.id)] = m;
+      var k = String(m.im || '').trim().toLowerCase() + '|' + String(m.barcode || '').trim().toLowerCase();
+      if (!String(m.barcode || '').trim()) return;
+      if (mbByUnitBc[k]) mbByUnitBc[k] = '__DUP__';
+      else mbByUnitBc[k] = m;
+    });
+
+    var pendingTarget = unitFilter === 'ALL' || !unitKey
+      ? pendingAll
+      : pendingAll.filter(function (r) {
+          return String(r[unitKey] || '').trim().toLowerCase() === unitFilter.toLowerCase();
+        });
+
+    var updated = 0, skippedDup = 0, skippedMissing = 0;
+
+    for (var i = 0; i < pendingTarget.length; i++) {
+      var row = pendingTarget[i];
+      var mb = (idBarangKey && row[idBarangKey]) ? mbById[String(row[idBarangKey])] : null;
+      if (!mb) {
+        var uVal = unitKey ? String(row[unitKey] || '').trim().toLowerCase() : '';
+        var bVal = String(row.barcode || '').trim().toLowerCase();
+        var lookup = mbByUnitBc[uVal + '|' + bVal];
+        if (lookup === '__DUP__') { skippedDup++; continue; }
+        mb = lookup || null;
+      }
+      if (!mb) { skippedMissing++; continue; }
+
+      var newStok = Number(mb.qty) || 0;
+      var newHpp = Number(mb.harga_beli) || 0;
+      var newNama = String(mb.nama || '');
+      var fisik = Number(row.stok_fisik) || 0;
+
+      var adaBeda =
+        (Number(row.stok_komputer) || 0) !== newStok ||
+        Math.abs((Number(row.harga_beli) || 0) - newHpp) > 0.001 ||
+        (namaKey && String(row[namaKey] || '') !== newNama);
+
+      if (!adaBeda) continue;
+
+      var basePayload = { stok_komputer: newStok, harga_beli: newHpp };
+      if (namaKey) basePayload[namaKey] = newNama;
+
+      var extPayload = Object.assign({}, basePayload);
+      if ('selisih' in row) extPayload.selisih = fisik - newStok;
+      if ('nilai_selisih' in row) extPayload.nilai_selisih = (fisik - newStok) * newHpp;
+      if ('nilai' in row) extPayload.nilai = (fisik - newStok) * newHpp;
+
+      var upd = await supaClient.from('stock_opname').update(extPayload).eq('id', row.id).eq('status', 'Pending');
+      if (upd.error) {
+        // Fallback jika kolom selisih/nilai bertipe generated column di Postgres
+        var retry = await supaClient.from('stock_opname').update(basePayload).eq('id', row.id).eq('status', 'Pending');
+        if (retry.error) throw retry.error;
+      }
+      updated++;
+    }
+
+    if (typeof hideLoading === 'function') hideLoading();
+    if (typeof loadLaporanSO === 'function') loadLaporanSO();
+
+    var msg = 'Sinkron selesai: ' + updated + ' barang diperbarui.';
+    if (skippedDup > 0) msg += ' (' + skippedDup + ' dilewati: barcode ganda)';
+    if (skippedMissing > 0) msg += ' (' + skippedMissing + ' tidak ketemu di Master)';
+    if (typeof showToast === 'function') showToast(msg, updated > 0 ? 'success' : 'info');
+  } catch (err) {
+    if (typeof hideLoading === 'function') hideLoading();
+    if (typeof showToast === 'function') showToast('Gagal sinkron: ' + err.message, 'error');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', initTombolSinkronMasterSO);
+window.addEventListener('load', initTombolSinkronMasterSO);
