@@ -8909,107 +8909,180 @@
       }
 
       async function loadLaporanSO() {
-        var isMgr = isSoManager();
-        var filterStatus = document.getElementById('soFilterStatus') ? document.getElementById('soFilterStatus').value : 'Pending';
-        var isPending = (filterStatus === 'Pending');
+  var isMgr = isSoManager();
+  var filterStatus = document.getElementById('soFilterStatus') ? document.getElementById('soFilterStatus').value : 'Pending';
+  var isPending = (filterStatus === 'Pending');
 
-        var elSum = document.getElementById('soSummaryCards');
-        var elSel = document.getElementById('soFilterSelisih');
-        var elExc = document.getElementById('btnSoExcel');
-        var elTer = document.getElementById('btnSoTerapkan');
-        var elBel = document.getElementById('btnSoBelum');
+  var elSum = document.getElementById('soSummaryCards');
+  var elSel = document.getElementById('soFilterSelisih');
+  var elExc = document.getElementById('btnSoExcel');
+  var elTer = document.getElementById('btnSoTerapkan');
+  var elBel = document.getElementById('btnSoBelum');
 
-        if (elSum) elSum.style.display = isMgr ? 'grid' : 'none';
-        if (elSel) elSel.style.display = isMgr ? 'block' : 'none';
-        if (elExc) elExc.style.display = isMgr ? 'flex' : 'none';
-        if (elBel) elBel.style.display = (isMgr && isPending) ? 'flex' : 'none';
-        // Tombol TERAPKAN otomatis disembunyikan saat membuka Arsip (Diterapkan)
-        if (elTer) elTer.style.display = (isMgr && isPending) ? 'flex' : 'none';
+  if (elSum) elSum.style.display = isMgr ? 'grid' : 'none';
+  if (elSel) elSel.style.display = isMgr ? 'block' : 'none';
+  if (elExc) elExc.style.display = isMgr ? 'flex' : 'none';
+  if (elBel) elBel.style.display = (isMgr && isPending) ? 'flex' : 'none';
+  // Tombol TERAPKAN otomatis disembunyikan saat membuka Arsip (Diterapkan)
+  if (elTer) elTer.style.display = (isMgr && isPending) ? 'flex' : 'none';
 
-        document.querySelectorAll('.so-mgr-col').forEach(el => {
-          el.style.display = isMgr ? '' : 'none';
-        });
+  document.querySelectorAll('.so-mgr-col').forEach(el => {
+    el.style.display = isMgr ? '' : 'none';
+  });
 
-        var tb = document.getElementById('soReportTableBody');
-        var searchInput = document.getElementById('soSearchInput');
-        var keyword = searchInput ? searchInput.value.trim().toLowerCase() : '';
-        var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'Banin';
-        var filterSelisih = (isMgr && document.getElementById('soFilterSelisih')) ? document.getElementById('soFilterSelisih').value : 'ALL';
+  var tb = document.getElementById('soReportTableBody');
+  var searchInput = document.getElementById('soSearchInput');
+  var keyword = searchInput ? searchInput.value.trim().toLowerCase() : '';
+  var filterUnit = document.getElementById('soFilterUnit') ? document.getElementById('soFilterUnit').value : 'Banin';
+  var filterSelisih = (isMgr && document.getElementById('soFilterSelisih')) ? document.getElementById('soFilterSelisih').value : 'ALL';
 
-        if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-10 text-center font-bold text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block"></i>Memuat...</td></tr>';
+  // Penanda urutan request agar pencarian cepat tidak tertimpa hasil lama
+  var reqId = (window._soLoadSeq = (window._soLoadSeq || 0) + 1);
 
-        try {
-          let query = supaClient.from('riwayat_so').select('*').eq('status', filterStatus).order('created_at', { ascending: false });
+  if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-10 text-center font-bold text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block"></i>Memuat...</td></tr>';
 
-          if (filterUnit && filterUnit !== 'ALL') {
-            query = query.eq('unit_toko', filterUnit);
-          }
-          if (keyword) {
-            query = query.ilike('nama_barang', '%' + keyword + '%');
-          }
-          if (filterSelisih === 'MINUS') {
-            query = query.lt('selisih', 0);
-          } else if (filterSelisih === 'PLUS') {
-            query = query.gt('selisih', 0);
-          } else if (filterSelisih === 'KLOP') {
-            query = query.eq('selisih', 0);
-          }
+  try {
+    var allData = [];
+    var seenIds = {};
+    var from = 0;
+    var step = 1000;
+    var safetyMax = 10000;
 
-          const { data, error } = await query;
-          if (error) throw error;
+    // Ambil seluruh baris bertahap (bebas batas 1.000 baris Supabase)
+    while (from < safetyMax) {
+      let query = supaClient
+        .from('riwayat_so')
+        .select('*')
+        .eq('status', filterStatus)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 
-          var totalKurang = 0;
-          var totalLebih = 0;
-          if (data && data.length > 0) {
-            data.forEach(r => {
-              var rugi = Number(r.total_kerugian) || 0;
-              if (rugi < 0) totalKurang += rugi;
-              else if (rugi > 0) totalLebih += rugi;
-            });
-          }
-          if (document.getElementById('soSumTotalItem')) document.getElementById('soSumTotalItem').innerText = (data ? data.length : 0) + ' Barang';
-          if (document.getElementById('soSumTotalKurang')) document.getElementById('soSumTotalKurang').innerText = 'Rp ' + totalKurang.toLocaleString('id-ID');
-          if (document.getElementById('soSumTotalLebih')) document.getElementById('soSumTotalLebih').innerText = '+Rp ' + totalLebih.toLocaleString('id-ID');
-
-          if (!data || data.length === 0) {
-            if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada data SO (' + filterStatus + ').</td></tr>';
-            return;
-          }
-
-          var html = '';
-          data.forEach((r, i) => {
-            var colorSelisih = 'text-slate-600';
-            if (r.selisih < 0) colorSelisih = 'text-rose-600';
-            else if (r.selisih > 0) colorSelisih = 'text-emerald-600';
-
-            var aksiHtml = '';
-            if (isMgr) {
-              if (isPending) {
-                aksiHtml = '<td class="py-3 px-3 text-center"><div class="flex items-center justify-center gap-1.5">' +
-                  '<button onclick="editSO(\'' + r.id + '\', \'' + r.stok_komputer + '\', \'' + r.harga_modal + '\', \'' + r.stok_fisik + '\')" class="w-7 h-7 rounded bg-amber-100 text-amber-600 hover:bg-amber-200 flex items-center justify-center transition" title="Edit Fisik"><i class="fa-solid fa-pen text-[10px]"></i></button>' +
-                  '<button onclick="hapusSO(\'' + r.id + '\')" class="w-7 h-7 rounded bg-rose-100 text-rose-600 hover:bg-rose-200 flex items-center justify-center transition" title="Hapus Data"><i class="fa-solid fa-trash text-[10px]"></i></button>' +
-                  '</div></td>';
-              } else {
-                aksiHtml = '<td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Arsip</span></td>';
-              }
-            }
-
-            html += '<tr class="hover:bg-slate-50 border-b border-slate-100 transition">' +
-              '<td class="py-3 px-3 text-center font-bold text-slate-400">' + (i + 1) + '</td>' +
-              '<td class="py-3 px-3"><span class="font-bold text-slate-700">' + r.petugas + '</span><br><span class="text-[9px] text-slate-400">' + r.tanggal + ' • ' + (r.unit_toko || '-') + '</span></td>' +
-              '<td class="py-3 px-4"><div class="font-black text-slate-800">' + r.nama_barang + '</div><div class="text-[10px] font-mono text-slate-500">' + r.barcode + '</div></td>' +
-              (isMgr ? '<td class="py-3 px-3 text-center font-bold text-slate-600">' + r.stok_komputer + '</td>' : '') +
-              '<td class="py-3 px-3 text-center font-black text-blue-600 bg-blue-50/50">' + r.stok_fisik + '</td>' +
-              (isMgr ? '<td class="py-3 px-3 text-center font-black ' + colorSelisih + '">' + (r.selisih > 0 ? '+' : '') + r.selisih + '</td>' : '') +
-              (isMgr ? '<td class="py-3 px-3 text-right font-black ' + colorSelisih + '">Rp ' + Number(r.total_kerugian).toLocaleString('id-ID') + '</td>' : '') +
-              aksiHtml +
-            '</tr>';
-          });
-          if (tb) tb.innerHTML = html;
-        } catch (err) {
-          if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-red-500">Gagal: ' + err.message + '</td></tr>';
-        }
+      if (filterUnit && filterUnit !== 'ALL') {
+        query = query.eq('unit_toko', filterUnit);
       }
+      if (keyword) {
+        query = query.ilike('nama_barang', '%' + keyword + '%');
+      }
+      if (filterSelisih === 'MINUS') {
+        query = query.lt('selisih', 0);
+      } else if (filterSelisih === 'PLUS') {
+        query = query.gt('selisih', 0);
+      } else if (filterSelisih === 'KLOP') {
+        query = query.eq('selisih', 0);
+      }
+
+      const { data: chunk, error } = await query.range(from, from + step - 1);
+      if (reqId !== window._soLoadSeq) return;
+      if (error) throw error;
+      if (!chunk || chunk.length === 0) break;
+
+      // Cegah baris ganda jika ada petugas baru input tepat saat halaman sedang ditarik
+      chunk.forEach(r => {
+        var rid = String(r.id);
+        if (!seenIds[rid]) {
+          seenIds[rid] = true;
+          allData.push(r);
+        }
+      });
+
+      if (tb) {
+        tb.innerHTML = '<tr><td colspan="8" class="py-10 text-center font-bold text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block"></i>Memuat... (' + allData.length.toLocaleString('id-ID') + ' barang)</td></tr>';
+      }
+
+      if (chunk.length < step) break;
+      from += chunk.length;
+    }
+
+    if (reqId !== window._soLoadSeq) return;
+
+    // Hitung ringkasan dari SELURUH barang yang berhasil dimuat
+    var totalKurang = 0;
+    var totalLebih = 0;
+    allData.forEach(r => {
+      var rugi = Number(r.total_kerugian) || 0;
+      if (rugi < 0) totalKurang += rugi;
+      else if (rugi > 0) totalLebih += rugi;
+    });
+
+    if (document.getElementById('soSumTotalItem')) {
+      document.getElementById('soSumTotalItem').innerText = allData.length.toLocaleString('id-ID') + ' Barang';
+    }
+    if (document.getElementById('soSumTotalKurang')) {
+      document.getElementById('soSumTotalKurang').innerText = 'Rp ' + Number(totalKurang.toFixed(2)).toLocaleString('id-ID');
+    }
+    if (document.getElementById('soSumTotalLebih')) {
+      document.getElementById('soSumTotalLebih').innerText = '+Rp ' + Number(totalLebih.toFixed(2)).toLocaleString('id-ID');
+    }
+
+    window._lastLaporanSOData = allData;
+    window._lastLaporanSOMeta = { isMgr: isMgr, isPending: isPending, filterStatus: filterStatus };
+
+    renderTabelLaporanSO(false);
+  } catch (err) {
+    if (reqId !== window._soLoadSeq) return;
+    if (tb) tb.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-red-500">Gagal: ' + err.message + '</td></tr>';
+  }
+}
+
+function renderTabelLaporanSO(showAll) {
+  var tb = document.getElementById('soReportTableBody');
+  if (!tb) return;
+
+  var data = window._lastLaporanSOData || [];
+  var meta = window._lastLaporanSOMeta || {};
+  var isMgr = !!meta.isMgr;
+  var isPending = !!meta.isPending;
+  var filterStatus = meta.filterStatus || 'Pending';
+
+  if (data.length === 0) {
+    tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada data SO (' + filterStatus + ').</td></tr>';
+    return;
+  }
+
+  // Tampilkan 500 baris pertama dulu agar ringan di HP; total di atas tetap menghitung semua data
+  var limit = showAll ? data.length : 500;
+  var slice = data.slice(0, limit);
+
+  var html = '';
+  slice.forEach((r, i) => {
+    var colorSelisih = 'text-slate-600';
+    if (r.selisih < 0) colorSelisih = 'text-rose-600';
+    else if (r.selisih > 0) colorSelisih = 'text-emerald-600';
+
+    var aksiHtml = '';
+    if (isMgr) {
+      if (isPending) {
+        aksiHtml = '<td class="py-3 px-3 text-center"><div class="flex items-center justify-center gap-1.5">' +
+          '<button onclick="editSO(\'' + r.id + '\', \'' + r.stok_komputer + '\', \'' + r.harga_modal + '\', \'' + r.stok_fisik + '\')" class="w-7 h-7 rounded bg-amber-100 text-amber-600 hover:bg-amber-200 flex items-center justify-center transition" title="Edit Fisik"><i class="fa-solid fa-pen text-[10px]"></i></button>' +
+          '<button onclick="hapusSO(\'' + r.id + '\')" class="w-7 h-7 rounded bg-rose-100 text-rose-600 hover:bg-rose-200 flex items-center justify-center transition" title="Hapus Data"><i class="fa-solid fa-trash text-[10px]"></i></button>' +
+          '</div></td>';
+      } else {
+        aksiHtml = '<td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Arsip</span></td>';
+      }
+    }
+
+    html += '<tr class="hover:bg-slate-50 border-b border-slate-100 transition">' +
+      '<td class="py-3 px-3 text-center font-bold text-slate-400">' + (i + 1) + '</td>' +
+      '<td class="py-3 px-3"><span class="font-bold text-slate-700">' + r.petugas + '</span><br><span class="text-[9px] text-slate-400">' + r.tanggal + ' • ' + (r.unit_toko || '-') + '</span></td>' +
+      '<td class="py-3 px-4"><div class="font-black text-slate-800">' + r.nama_barang + '</div><div class="text-[10px] font-mono text-slate-500">' + r.barcode + '</div></td>' +
+      (isMgr ? '<td class="py-3 px-3 text-center font-bold text-slate-600">' + r.stok_komputer + '</td>' : '') +
+      '<td class="py-3 px-3 text-center font-black text-blue-600 bg-blue-50/50">' + r.stok_fisik + '</td>' +
+      (isMgr ? '<td class="py-3 px-3 text-center font-black ' + colorSelisih + '">' + (r.selisih > 0 ? '+' : '') + r.selisih + '</td>' : '') +
+      (isMgr ? '<td class="py-3 px-3 text-right font-black ' + colorSelisih + '">Rp ' + Number(r.total_kerugian).toLocaleString('id-ID') + '</td>' : '') +
+      aksiHtml +
+    '</tr>';
+  });
+
+  if (!showAll && data.length > limit) {
+    html += '<tr><td colspan="8" class="py-4 px-3 text-center bg-slate-50">' +
+      '<button type="button" onclick="renderTabelLaporanSO(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition">' +
+      'Menampilkan 500 dari ' + data.length.toLocaleString('id-ID') + ' barang — Klik untuk tampilkan semua</button>' +
+      '</td></tr>';
+  }
+
+  tb.innerHTML = html;
+}
+
 
       async function exportExcelSO() {
         showLoading('Menyiapkan Excel...');
