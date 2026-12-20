@@ -8768,98 +8768,116 @@
       }
 
       async function simpanFisikSO(e) {
-        e.preventDefault();
-        if (!window.currentItemSO) return showToast('Scan barcode barang dulu!', 'error');
-        
-        var fisikBaru = Number(document.getElementById('soFisik').value) || 0;
-        var unitSO = document.getElementById('soUnitToko') ? document.getElementById('soUnitToko').value : 'Banin';
-        
-        var keys = Object.keys(window.currentItemSO);
-        var stokKey = keys.find(k => k.toLowerCase().includes('stok') || k.toLowerCase().includes('qty') || k.toLowerCase().includes('jumlah') || k.toLowerCase().includes('sisa'));
-        var komputer = stokKey ? Number(window.currentItemSO[stokKey]) : 0;
-        
-        var modalKey = keys.find(k => k.toLowerCase().includes('modal') || k.toLowerCase().includes('beli') || k.toLowerCase() === 'hpp');
-        var modal = modalKey ? Number(window.currentItemSO[modalKey]) : 0;
-        
-        showLoading('Menyimpan hitungan...');
-        try {
-          // 1. Cek apakah barcode INI di UNIT INI sudah ada di daftar Pending
-          const { data: existing, error: errCek } = await supaClient
-            .from('riwayat_so')
-            .select('*')
-            .eq('barcode', window.currentItemSO.barcode)
-            .eq('unit_toko', unitSO)
-            .eq('status', 'Pending')
-            .limit(1);
+  e.preventDefault();
+  if (!window.currentItemSO) return showToast('Scan barcode barang dulu!', 'error');
 
-          if (errCek) throw errCek;
+  var fisikBaru = Number(document.getElementById('soFisik').value) || 0;
+  var unitSO = document.getElementById('soUnitToko') ? document.getElementById('soUnitToko').value : 'Banin';
 
-          if (existing && existing.length > 0) {
-            var dataLama = existing[0];
-            var totalFisik = Number(dataLama.stok_fisik) + fisikBaru;
-            var selisihBaru = totalFisik - Number(dataLama.stok_komputer);
-            var kerugianBaru = selisihBaru * Number(dataLama.harga_modal);
+  var keys = Object.keys(window.currentItemSO);
+  var stokKey = keys.find(k => {
+    var kl = k.toLowerCase();
+    return (kl.includes('stok') || kl.includes('qty') || kl.includes('jumlah') || kl.includes('sisa')) && !kl.includes('min');
+  });
+  var komputer = Number(
+    window.currentItemSO.qty ??
+    window.currentItemSO.stok ??
+    (stokKey ? window.currentItemSO[stokKey] : 0)
+  ) || 0;
 
-            var petugasGabungan = dataLama.petugas;
-            if (!petugasGabungan.includes(currentUser.nama)) {
-              petugasGabungan += ', ' + currentUser.nama;
-            }
+  var modalKey = keys.find(k => {
+    var kl = k.toLowerCase();
+    return (kl.includes('modal') || kl.includes('beli') || kl === 'hpp') && !kl.includes('jual');
+  });
+  var modal = Number(
+    window.currentItemSO.harga_beli ??
+    window.currentItemSO.harga_modal ??
+    (modalKey ? window.currentItemSO[modalKey] : 0)
+  ) || 0;
 
-            const { error: errUpd } = await supaClient
-              .from('riwayat_so')
-              .update({
-                stok_fisik: totalFisik,
-                selisih: selisihBaru,
-                total_kerugian: kerugianBaru,
-                petugas: petugasGabungan
-              })
-              .eq('id', dataLama.id);
+  showLoading('Menyimpan hitungan...');
+  try {
+    // 1. Cek apakah barcode INI di UNIT INI sudah ada di daftar Pending
+    const { data: existing, error: errCek } = await supaClient
+      .from('riwayat_so')
+      .select('*')
+      .eq('barcode', window.currentItemSO.barcode)
+      .eq('unit_toko', unitSO)
+      .eq('status', 'Pending')
+      .limit(1);
 
-            if (errUpd) throw errUpd;
-            showToast('Ditambahkan ke ' + unitSO + '! Total fisik: ' + totalFisik, 'success');
+    if (errCek) throw errCek;
 
-          } else {
-            var selisih = fisikBaru - komputer;
-            var totalKerugian = selisih * modal;
+    if (existing && existing.length > 0) {
+      var dataLama = existing[0];
+      var totalFisik = Number(dataLama.stok_fisik || 0) + fisikBaru;
+      var selisihBaru = totalFisik - komputer;
+      var kerugianBaru = selisihBaru * modal;
 
-            var payload = {
-              tanggal: new Date().toISOString().split('T')[0],
-              unit_toko: unitSO,
-              barcode: window.currentItemSO.barcode,
-              nama_barang: window.currentItemSO.nama,
-              stok_komputer: komputer,
-              stok_fisik: fisikBaru,
-              selisih: selisih,
-              harga_modal: modal,
-              total_kerugian: totalKerugian,
-              petugas: currentUser.nama,
-              status: 'Pending'
-            };
-
-            const { error: errIns } = await supaClient.from('riwayat_so').insert([payload]);
-            if (errIns) throw errIns;
-            showToast('Tersimpan di ' + unitSO + '! Silakan lanjut scan.', 'success');
-          }
-
-          hideLoading();
-          
-          // Otomatis samakan filter laporan dengan unit yang baru di-scan
-          if (document.getElementById('soFilterUnit')) {
-            document.getElementById('soFilterUnit').value = unitSO;
-          }
-
-          document.getElementById('soBarcode').value = '';
-          document.getElementById('soNamaBarang').innerText = '-';
-          document.getElementById('soFisik').value = '';
-          window.currentItemSO = null;
-          document.getElementById('soBarcode').focus();
-          loadLaporanSO();
-
-        } catch(err) {
-          hideLoading();
-          showToast('Gagal menyimpan: ' + err.message, 'error');
-        }
+      var daftarPetugas = String(dataLama.petugas || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (currentUser?.nama && !daftarPetugas.includes(currentUser.nama)) {
+        daftarPetugas.push(currentUser.nama);
       }
+
+      const { error: errUpd } = await supaClient
+        .from('riwayat_so')
+        .update({
+          nama_barang: window.currentItemSO.nama,
+          stok_komputer: komputer,
+          harga_modal: modal,
+          stok_fisik: totalFisik,
+          selisih: selisihBaru,
+          total_kerugian: kerugianBaru,
+          petugas: daftarPetugas.join(', ')
+        })
+        .eq('id', dataLama.id);
+
+      if (errUpd) throw errUpd;
+      showToast('Ditambahkan ke ' + unitSO + '! Total fisik: ' + totalFisik, 'success');
+    } else {
+      var selisih = fisikBaru - komputer;
+      var totalKerugian = selisih * modal;
+
+      var payload = {
+        tanggal: new Date().toISOString().split('T')[0],
+        unit_toko: unitSO,
+        barcode: window.currentItemSO.barcode,
+        nama_barang: window.currentItemSO.nama,
+        stok_komputer: komputer,
+        stok_fisik: fisikBaru,
+        selisih: selisih,
+        harga_modal: modal,
+        total_kerugian: totalKerugian,
+        petugas: currentUser.nama,
+        status: 'Pending'
+      };
+
+      const { error: errIns } = await supaClient.from('riwayat_so').insert([payload]);
+      if (errIns) throw errIns;
+      showToast('Tersimpan di ' + unitSO + '! Silakan lanjut scan.', 'success');
+    }
+
+    hideLoading();
+
+    if (document.getElementById('soFilterUnit')) {
+      document.getElementById('soFilterUnit').value = unitSO;
+    }
+
+    document.getElementById('soBarcode').value = '';
+    document.getElementById('soNamaBarang').innerText = '-';
+    document.getElementById('soFisik').value = '';
+    window.currentItemSO = null;
+    document.getElementById('soBarcode').focus();
+    loadLaporanSO();
+  } catch (err) {
+    hideLoading();
+    showToast('Gagal menyimpan: ' + err.message, 'error');
+  }
+}
+
 
       // ==========================================
       // HAK AKSES MANAGER SO & SUB-TAB (ANTI-LAG)

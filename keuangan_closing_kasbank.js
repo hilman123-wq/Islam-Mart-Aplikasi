@@ -2093,7 +2093,7 @@ function pilihItemHasilSO(item) {
 }
 
 // =========================================================================
-// TOMBOL SINKRON MASTER -> STOK KOMPUTER HASIL SO (KHUSUS STATUS PENDING)
+// TOMBOL SINKRON MASTER -> RIWAYAT_SO (KHUSUS STATUS PENDING)
 // =========================================================================
 function initTombolSinkronMasterSO() {
   var btnTerapkan = document.getElementById('btnSoTerapkan');
@@ -2127,7 +2127,11 @@ async function fetchAllRowsPaged(tableName, selectCols, eqCol, eqVal) {
   var from = 0;
   var step = 1000;
   while (true) {
-    var q = supaClient.from(tableName).select(selectCols).range(from, from + step - 1);
+    var q = supaClient
+      .from(tableName)
+      .select(selectCols)
+      .order('id', { ascending: true })
+      .range(from, from + step - 1);
     if (eqCol && eqVal !== undefined && eqVal !== 'ALL') q = q.eq(eqCol, eqVal);
     var res = await q;
     if (res.error) throw res.error;
@@ -2143,15 +2147,28 @@ async function sinkronMasterKeSOPending() {
   var unitFilter = document.getElementById('soFilterUnit')?.value || 'ALL';
   var labelUnit = unitFilter === 'ALL' ? 'SEMUA UNIT' : unitFilter;
 
-  if (!confirm('Sinkronkan Stok Komputer, Harga Beli, dan Nama dari Master Barang ke semua hasil SO berstatus PENDING untuk ' + labelUnit + '?\n\nPastikan tidak ada transaksi kasir berjalan agar tidak timbul selisih semu.')) {
+  if (!confirm(
+    'Sinkronkan Nama Barang, Stok Komputer, dan Harga Modal dari Master Barang ke semua hasil SO berstatus PENDING untuk ' + labelUnit + '?\n\n' +
+    'Catatan: Pastikan tidak ada transaksi kasir berjalan agar tidak timbul selisih semu.'
+  )) {
     return;
   }
 
-  if (typeof showLoading === 'function') showLoading('Menyinkronkan SO Pending dengan Master Barang...');
+  if (typeof showLoading === 'function') showLoading('Menyinkronkan riwayat_so dengan Master Barang...');
   try {
     var [pendingAll, masterAll] = await Promise.all([
-      fetchAllRowsPaged('stock_opname', '*', 'status', 'Pending'),
-      fetchAllRowsPaged('master_barang', 'id, im, barcode, nama, qty, harga_beli', 'im', unitFilter)
+      fetchAllRowsPaged(
+        'riwayat_so',
+        'id, unit_toko, barcode, nama_barang, stok_komputer, stok_fisik, harga_modal, status',
+        'status',
+        'Pending'
+      ),
+      fetchAllRowsPaged(
+        'master_barang',
+        'id, im, barcode, nama, qty, harga_beli',
+        'im',
+        unitFilter
+      )
     ]);
 
     if (pendingAll.length === 0) {
@@ -2159,67 +2176,60 @@ async function sinkronMasterKeSOPending() {
       return showToast('Tidak ada data SO berstatus Pending.', 'info');
     }
 
-    var sample = pendingAll[0];
-    var unitKey = 'unit_toko' in sample ? 'unit_toko' : ('im' in sample ? 'im' : null);
-    var namaKey = 'nama_barang' in sample ? 'nama_barang' : ('nama' in sample ? 'nama' : null);
-    var idBarangKey = 'barang_id' in sample ? 'barang_id' : ('master_id' in sample ? 'master_id' : ('item_id' in sample ? 'item_id' : null));
-
-    var mbById = {};
+    // Petakan master_barang berdasarkan (unit | barcode), tandai jika ada barcode ganda
     var mbByUnitBc = {};
     masterAll.forEach(function (m) {
-      mbById[String(m.id)] = m;
-      var k = String(m.im || '').trim().toLowerCase() + '|' + String(m.barcode || '').trim().toLowerCase();
-      if (!String(m.barcode || '').trim()) return;
-      if (mbByUnitBc[k]) mbByUnitBc[k] = '__DUP__';
-      else mbByUnitBc[k] = m;
+      var bc = String(m.barcode || '').trim().toLowerCase();
+      if (!bc) return;
+      var key = String(m.im || '').trim().toLowerCase() + '|' + bc;
+      if (mbByUnitBc[key]) mbByUnitBc[key] = '__DUP__';
+      else mbByUnitBc[key] = m;
     });
 
-    var pendingTarget = unitFilter === 'ALL' || !unitKey
+    var pendingTarget = unitFilter === 'ALL'
       ? pendingAll
       : pendingAll.filter(function (r) {
-          return String(r[unitKey] || '').trim().toLowerCase() === unitFilter.toLowerCase();
+          return String(r.unit_toko || '').trim().toLowerCase() === unitFilter.toLowerCase();
         });
 
     var updated = 0, skippedDup = 0, skippedMissing = 0;
 
     for (var i = 0; i < pendingTarget.length; i++) {
       var row = pendingTarget[i];
-      var mb = (idBarangKey && row[idBarangKey]) ? mbById[String(row[idBarangKey])] : null;
-      if (!mb) {
-        var uVal = unitKey ? String(row[unitKey] || '').trim().toLowerCase() : '';
-        var bVal = String(row.barcode || '').trim().toLowerCase();
-        var lookup = mbByUnitBc[uVal + '|' + bVal];
-        if (lookup === '__DUP__') { skippedDup++; continue; }
-        mb = lookup || null;
-      }
-      if (!mb) { skippedMissing++; continue; }
+      var key = String(row.unit_toko || '').trim().toLowerCase() + '|' + String(row.barcode || '').trim().toLowerCase();
+      var lookup = mbByUnitBc[key];
 
-      var newStok = Number(mb.qty) || 0;
-      var newHpp = Number(mb.harga_beli) || 0;
-      var newNama = String(mb.nama || '');
+      if (lookup === '__DUP__') { skippedDup++; continue; }
+      if (!lookup) { skippedMissing++; continue; }
+
+      var newStok = Number(lookup.qty) || 0;
+      var newModal = Number(lookup.harga_beli) || 0;
+      var newNama = String(lookup.nama || '');
       var fisik = Number(row.stok_fisik) || 0;
 
       var adaBeda =
         (Number(row.stok_komputer) || 0) !== newStok ||
-        Math.abs((Number(row.harga_beli) || 0) - newHpp) > 0.001 ||
-        (namaKey && String(row[namaKey] || '') !== newNama);
+        Math.abs((Number(row.harga_modal) || 0) - newModal) > 0.001 ||
+        String(row.nama_barang || '') !== newNama;
 
       if (!adaBeda) continue;
 
-      var basePayload = { stok_komputer: newStok, harga_beli: newHpp };
-      if (namaKey) basePayload[namaKey] = newNama;
+      var selisihBaru = fisik - newStok;
+      var kerugianBaru = selisihBaru * newModal;
 
-      var extPayload = Object.assign({}, basePayload);
-      if ('selisih' in row) extPayload.selisih = fisik - newStok;
-      if ('nilai_selisih' in row) extPayload.nilai_selisih = (fisik - newStok) * newHpp;
-      if ('nilai' in row) extPayload.nilai = (fisik - newStok) * newHpp;
+      var upd = await supaClient
+        .from('riwayat_so')
+        .update({
+          nama_barang: newNama,
+          stok_komputer: newStok,
+          harga_modal: newModal,
+          selisih: selisihBaru,
+          total_kerugian: kerugianBaru
+        })
+        .eq('id', row.id)
+        .eq('status', 'Pending');
 
-      var upd = await supaClient.from('stock_opname').update(extPayload).eq('id', row.id).eq('status', 'Pending');
-      if (upd.error) {
-        // Fallback jika kolom selisih/nilai bertipe generated column di Postgres
-        var retry = await supaClient.from('stock_opname').update(basePayload).eq('id', row.id).eq('status', 'Pending');
-        if (retry.error) throw retry.error;
-      }
+      if (upd.error) throw upd.error;
       updated++;
     }
 
@@ -2227,7 +2237,7 @@ async function sinkronMasterKeSOPending() {
     if (typeof loadLaporanSO === 'function') loadLaporanSO();
 
     var msg = 'Sinkron selesai: ' + updated + ' barang diperbarui.';
-    if (skippedDup > 0) msg += ' (' + skippedDup + ' dilewati: barcode ganda)';
+    if (skippedDup > 0) msg += ' (' + skippedDup + ' dilewati: barcode ganda di Master)';
     if (skippedMissing > 0) msg += ' (' + skippedMissing + ' tidak ketemu di Master)';
     if (typeof showToast === 'function') showToast(msg, updated > 0 ? 'success' : 'info');
   } catch (err) {
@@ -2238,3 +2248,4 @@ async function sinkronMasterKeSOPending() {
 
 window.addEventListener('DOMContentLoaded', initTombolSinkronMasterSO);
 window.addEventListener('load', initTombolSinkronMasterSO);
+
